@@ -1,17 +1,17 @@
 # Gondola Periscope
 
-A modern 2D animated HTML5 Canvas game set across twilight Venetian canals and submerged periscope vistas.
+A modern 2D animated mountain aerial tramway platformer built with HTML5 Canvas, CSS3, and ES6+ JavaScript.
 
 ## Phase 1 Foundation
 
 - Clean, zero-dependency HTML5, CSS3, and ES6+ JavaScript architecture
 - Responsive full-viewport HTML5 Canvas with high-DPI scaling
 - Animated loading screen and main menu overlay
-- Modern 2D animated visual direction (parallax twilight canals, glowing lanterns, animated water ripples, and periscope HUD preview)
+- Modern 2D animated alpine visual direction (snowy mountain ranges, aerial gondola cableways with cable sway, mountain platforms, rotating prism mechanisms, patrolling sentries, and crosswind gusts)
 - Prepared 3-level architecture ready for Phase 2 gameplay expansion:
-  1. **Level 1 — Twilight Canal**
-  2. **Level 2 — Sunken Colonnade**
-  3. **Level 3 — Midnight Lagoon**
+  1. **Level 1 — Snowy Mountain Station**
+  2. **Level 2 — Stormy Cable Crossing**
+  3. **Level 3 — Frozen Summit Challenge**
 
 ## Project Structure
 

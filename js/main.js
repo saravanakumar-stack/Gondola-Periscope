@@ -53,10 +53,10 @@ function bootstrap() {
     setActiveOverlay('loading');
 
     const steps = [
-      { progress: 25, label: 'Initializing 2D canal canvas...', delay: 180 },
-      { progress: 55, label: 'Loading periscope vector optics...', delay: 220 },
-      { progress: 82, label: 'Preparing three playable level stages...', delay: 240 },
-      { progress: 100, label: 'Optics calibrated. Ready to launch.', delay: 200 }
+      { progress: 25, label: 'Initializing alpine tramway canvas...', delay: 180 },
+      { progress: 55, label: 'Calibrating gondola periscope optics...', delay: 220 },
+      { progress: 82, label: 'Preparing three mountain levels...', delay: 240 },
+      { progress: 100, label: 'Cableway ready. Board the gondola.', delay: 200 }
     ];
 
     const preloadEmblem = new Promise((resolve) => {
