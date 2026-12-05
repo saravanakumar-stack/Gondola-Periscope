@@ -75,19 +75,31 @@
         </div>
 
         <p class="menu-hint">
-          Controls ready: Arrow Keys / WASD to glide cabin &bull; Space to extend or tuck periscope
+          Controls: A / D or Arrow Keys to move &bull; Space / W / Up to jump &bull; E to toggle periscope
         </p>
       </div>
     </section>
 
     <!-- Active Stage HUD Overlay -->
     <header id="hud-overlay" class="hud-overlay" aria-hidden="true">
-      <div class="hud-chip">
-        <span class="hud-chip__dot" aria-hidden="true"></span>
-        <span id="hud-level-label">Level 1 &mdash; Snowy Mountain Station</span>
+      <div class="hud-status-group">
+        <div class="hud-chip">
+          <span class="hud-chip__dot" aria-hidden="true"></span>
+          <span id="hud-level-label">Level 1 &mdash; Snowy Mountain Station</span>
+        </div>
+        <div class="hud-chip hud-chip--lives" aria-label="Player Lives">
+          <span class="hud-lives-label">Lives</span>
+          <span id="hud-lives" class="hud-lives"></span>
+        </div>
+        <div class="hud-chip hud-chip--wind">
+          <span id="hud-wind">Wind: Steady</span>
+        </div>
       </div>
       <div class="hud-controls">
-        <button id="hud-next-level" type="button" class="hud-btn" title="Preview next prepared level">
+        <button id="hud-periscope" type="button" class="hud-btn" title="Toggle periscope optics (E)">
+          Periscope
+        </button>
+        <button id="hud-next-level" type="button" class="hud-btn" title="Switch between the three levels">
           Switch Level
         </button>
         <button id="menu-button" type="button" class="hud-btn hud-btn--ghost">
@@ -95,6 +107,35 @@
         </button>
       </div>
     </header>
+
+    <!-- Responsive Touch / Mouse Gameplay Controls -->
+    <div id="touch-controls" class="touch-controls" aria-hidden="true">
+      <div class="touch-pad">
+        <button id="touch-left" type="button" class="touch-btn" aria-label="Move Left">&#9664;</button>
+        <button id="touch-right" type="button" class="touch-btn" aria-label="Move Right">&#9654;</button>
+      </div>
+      <div class="touch-pad">
+        <button id="touch-periscope" type="button" class="touch-btn touch-btn--accent" aria-label="Toggle Periscope">Periscope</button>
+        <button id="touch-jump" type="button" class="touch-btn touch-btn--jump" aria-label="Jump">&#9650; Jump</button>
+      </div>
+    </div>
+
+    <!-- Respawn Exhausted / Level Complete Modal -->
+    <section id="status-overlay" class="overlay overlay--status" aria-hidden="true">
+      <div class="status-card">
+        <p id="status-eyebrow" class="eyebrow">CABLEWAY STATUS</p>
+        <h2 id="status-title" class="status-title">Station Reached</h2>
+        <p id="status-message" class="status-message"></p>
+        <div class="status-actions">
+          <button id="status-primary-btn" type="button" class="btn-play btn-play--compact">
+            <span class="btn-play__label">Retry Level</span>
+          </button>
+          <button id="status-menu-btn" type="button" class="hud-btn hud-btn--ghost">
+            Main Menu
+          </button>
+        </div>
+      </div>
+    </section>
   </main>
 
   <script type="module" src="js/main.js"></script>

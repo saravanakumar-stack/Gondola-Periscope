@@ -3,7 +3,8 @@ import { getLevelById, getNextLevelId } from './levels.js';
 
 /**
  * Bootstrap Gondola Periscope: orchestrates loading progression,
- * main menu interactions, responsive canvas sizing, and level transitions.
+ * main menu interactions, live gameplay HUD (lives, wind, periscope),
+ * responsive keyboard/mouse/touch controls, and level/respawn modals.
  */
 function bootstrap() {
   const canvas = document.getElementById('game-canvas');
@@ -19,11 +20,36 @@ function bootstrap() {
 
   const hudOverlay = document.getElementById('hud-overlay');
   const hudLevelLabel = document.getElementById('hud-level-label');
+  const hudLives = document.getElementById('hud-lives');
+  const hudWind = document.getElementById('hud-wind');
+  const hudPeriscope = document.getElementById('hud-periscope');
   const hudNextLevel = document.getElementById('hud-next-level');
   const menuButton = document.getElementById('menu-button');
 
-  const game = new Game(canvas);
+  const touchControls = document.getElementById('touch-controls');
+  const touchLeft = document.getElementById('touch-left');
+  const touchRight = document.getElementById('touch-right');
+  const touchJump = document.getElementById('touch-jump');
+  const touchPeriscope = document.getElementById('touch-periscope');
+
+  const statusOverlay = document.getElementById('status-overlay');
+  const statusEyebrow = document.getElementById('status-eyebrow');
+  const statusTitle = document.getElementById('status-title');
+  const statusMessage = document.getElementById('status-message');
+  const statusPrimaryBtn = document.getElementById('status-primary-btn');
+  const statusMenuBtn = document.getElementById('status-menu-btn');
+
   let selectedLevelId = 1;
+  let lastWindLabel = '';
+
+  const renderLives = (lives, maxLives) => {
+    hudLives.innerHTML = '';
+    for (let i = 0; i < maxLives; i++) {
+      const pip = document.createElement('span');
+      pip.className = i < lives ? 'life-pip' : 'life-pip is-lost';
+      hudLives.appendChild(pip);
+    }
+  };
 
   const setActiveOverlay = (mode) => {
     loadingScreen.classList.toggle('is-active', mode === 'loading');
@@ -32,8 +58,55 @@ function bootstrap() {
     mainMenu.classList.toggle('is-active', mode === 'menu');
     mainMenu.setAttribute('aria-hidden', String(mode !== 'menu'));
 
-    hudOverlay.classList.toggle('is-active', mode === 'playing');
-    hudOverlay.setAttribute('aria-hidden', String(mode !== 'playing'));
+    const showHud = mode === 'playing' || mode === 'gameover' || mode === 'levelcomplete';
+    hudOverlay.classList.toggle('is-active', showHud);
+    hudOverlay.setAttribute('aria-hidden', String(!showHud));
+
+    touchControls.classList.toggle('is-active', mode === 'playing');
+    touchControls.setAttribute('aria-hidden', String(mode !== 'playing'));
+
+    const showStatus = mode === 'gameover' || mode === 'levelcomplete';
+    statusOverlay.classList.toggle('is-active', showStatus);
+    statusOverlay.setAttribute('aria-hidden', String(!showStatus));
+
+    if (mode === 'gameover') {
+      const level = getLevelById(selectedLevelId);
+      statusEyebrow.textContent = 'SUMMIT RUN INTERRUPTED';
+      statusTitle.textContent = 'Out of Lives';
+      statusMessage.textContent = `You lost all lives on ${level.name}. Retry from the departure station or return to the menu.`;
+      statusPrimaryBtn.querySelector('.btn-play__label').textContent = 'Retry Level';
+    } else if (mode === 'levelcomplete') {
+      const level = getLevelById(selectedLevelId);
+      statusEyebrow.textContent = 'TRAMWAY CROSSING CLEAR';
+      statusTitle.textContent = 'Station Reached!';
+      statusMessage.textContent = `Successfully crossed ${level.name}. Continue to the next alpine stage.`;
+      statusPrimaryBtn.querySelector('.btn-play__label').textContent = 'Next Level';
+    }
+  };
+
+  const game = new Game(canvas, {
+    onStateChange: (nextState) => {
+      setActiveOverlay(nextState);
+    },
+    onHudChange: (hud) => {
+      hudLevelLabel.textContent = `Level ${hud.levelId} — ${hud.levelName}`;
+      renderLives(hud.lives, hud.maxLives);
+      hudPeriscope.classList.toggle('is-active', hud.periscopeActive);
+    }
+  });
+
+  // Update live wind indicator smoothly on animation frames
+  const updateWindChip = () => {
+    if (game.state === 'playing') {
+      const speed = Math.round(Math.abs(game.windAccel));
+      const dir = game.windAccel >= 8 ? 'East' : game.windAccel <= -8 ? 'West' : 'Calm';
+      const nextLabel = dir === 'Calm' ? 'Wind: Calm' : `Wind: ${dir} ${speed}`;
+      if (nextLabel !== lastWindLabel) {
+        lastWindLabel = nextLabel;
+        hudWind.textContent = nextLabel;
+      }
+    }
+    requestAnimationFrame(updateWindChip);
   };
 
   const syncLevelUI = (levelId) => {
@@ -53,10 +126,10 @@ function bootstrap() {
     setActiveOverlay('loading');
 
     const steps = [
-      { progress: 25, label: 'Initializing alpine tramway canvas...', delay: 180 },
-      { progress: 55, label: 'Calibrating gondola periscope optics...', delay: 220 },
-      { progress: 82, label: 'Preparing three mountain levels...', delay: 240 },
-      { progress: 100, label: 'Cableway ready. Board the gondola.', delay: 200 }
+      { progress: 25, label: 'Initializing alpine tramway canvas...', delay: 160 },
+      { progress: 55, label: 'Calibrating gondola periscope optics...', delay: 190 },
+      { progress: 82, label: 'Preparing three mountain levels...', delay: 200 },
+      { progress: 100, label: 'Cableway ready. Board the gondola.', delay: 160 }
     ];
 
     const preloadEmblem = new Promise((resolve) => {
@@ -77,7 +150,6 @@ function bootstrap() {
     }
 
     game.setState('menu');
-    setActiveOverlay('menu');
   };
 
   // Level selection pills on the main menu
@@ -88,37 +160,53 @@ function bootstrap() {
     });
   }
 
-  // Play button launches the selected level preview
+  // Play button starts gameplay on selected level
   playButton.addEventListener('click', () => {
     syncLevelUI(selectedLevelId);
     game.setState('playing');
-    setActiveOverlay('playing');
   });
 
-  // Cycle across the three prepared levels from the HUD
+  // HUD buttons
+  hudPeriscope.addEventListener('click', () => {
+    if (game.state === 'playing') {
+      game.handleKey('KeyE', true);
+    }
+  });
+
   hudNextLevel.addEventListener('click', () => {
     syncLevelUI(getNextLevelId(selectedLevelId));
+    if (game.state !== 'playing') {
+      game.setState('playing');
+    }
   });
 
-  // Return to Main Menu
   const returnToMenu = () => {
     game.setState('menu');
-    setActiveOverlay('menu');
   };
 
   menuButton.addEventListener('click', returnToMenu);
+  statusMenuBtn.addEventListener('click', returnToMenu);
+
+  statusPrimaryBtn.addEventListener('click', () => {
+    if (game.state === 'levelcomplete') {
+      syncLevelUI(getNextLevelId(selectedLevelId));
+    } else {
+      syncLevelUI(selectedLevelId);
+    }
+    game.setState('playing');
+  });
 
   // Responsive viewport resize
   window.addEventListener('resize', () => game.resize());
 
-  // Keyboard navigation and gameplay preview controls
+  // Keyboard controls
   window.addEventListener('keydown', (event) => {
     if (event.code === 'Escape' && game.state === 'playing') {
       returnToMenu();
       return;
     }
 
-    if (event.code === 'Space' && game.state === 'playing') {
+    if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.code) && game.state === 'playing') {
       event.preventDefault();
     }
 
@@ -129,32 +217,59 @@ function bootstrap() {
     game.handleKey(event.code, false);
   });
 
-  // Pointer/touch steering support on the canvas
+  // Responsive hold-button binding for mouse & touch controls
+  const bindHoldControl = (button, keyCode) => {
+    const release = (e) => {
+      e.preventDefault();
+      game.handleKey(keyCode, false);
+    };
+
+    button.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      game.handleKey(keyCode, true);
+    });
+    button.addEventListener('pointerup', release);
+    button.addEventListener('pointerleave', release);
+    button.addEventListener('pointercancel', release);
+  };
+
+  bindHoldControl(touchLeft, 'ArrowLeft');
+  bindHoldControl(touchRight, 'ArrowRight');
+  bindHoldControl(touchJump, 'Space');
+
+  touchPeriscope.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    game.handleKey('KeyE', true);
+  });
+
+  // Canvas pointer fallback: tap left/right edges to steer, center to jump
   canvas.addEventListener('pointerdown', (event) => {
     if (game.state !== 'playing') return;
     const rect = canvas.getBoundingClientRect();
     const relX = (event.clientX - rect.left) / Math.max(1, rect.width);
-    if (relX < 0.35) {
+    if (relX < 0.3) {
       game.handleKey('ArrowLeft', true);
-    } else if (relX > 0.65) {
+    } else if (relX > 0.7) {
       game.handleKey('ArrowRight', true);
     } else {
-      game.player.togglePeriscope();
+      game.handleKey('Space', true);
     }
   });
 
-  const clearPointerSteering = () => {
+  const clearCanvasPointer = () => {
     game.handleKey('ArrowLeft', false);
     game.handleKey('ArrowRight', false);
+    game.handleKey('Space', false);
   };
 
-  canvas.addEventListener('pointerup', clearPointerSteering);
-  canvas.addEventListener('pointercancel', clearPointerSteering);
+  canvas.addEventListener('pointerup', clearCanvasPointer);
+  canvas.addEventListener('pointercancel', clearCanvasPointer);
 
   // Initialize canvas dimensions, animation loop, and boot sequence
   game.resize();
   syncLevelUI(1);
   game.startLoop();
+  requestAnimationFrame(updateWindChip);
   startLoadingSequence();
 }
 

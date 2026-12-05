@@ -340,17 +340,178 @@ body {
   pointer-events: auto;
 }
 
+.hud-status-group {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+}
+
 .hud-chip {
   display: inline-flex;
   align-items: center;
   gap: 0.55rem;
   padding: 0.55rem 1rem;
   border-radius: 999px;
-  background: rgba(7, 20, 35, 0.75);
+  background: rgba(7, 20, 35, 0.78);
   border: 1px solid var(--border-glass);
   backdrop-filter: blur(10px);
-  font-size: 0.88rem;
+  font-size: 0.86rem;
   font-weight: 600;
+}
+
+.hud-lives-label {
+  color: var(--text-muted);
+  font-size: 0.78rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.hud-lives {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.life-pip {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: var(--accent-coral);
+  box-shadow: 0 0 8px rgba(255, 126, 103, 0.75);
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+
+.life-pip.is-lost {
+  opacity: 0.22;
+  box-shadow: none;
+  transform: scale(0.82);
+}
+
+.hud-chip--wind {
+  color: #bcefff;
+  font-variant-numeric: tabular-nums;
+}
+
+.hud-btn.is-active {
+  border-color: var(--accent-gold);
+  background: rgba(255, 207, 110, 0.2);
+  color: var(--accent-gold);
+}
+
+/* Touch / Mouse On-Screen Controls */
+.touch-controls {
+  position: absolute;
+  left: max(1rem, env(safe-area-inset-left));
+  right: max(1rem, env(safe-area-inset-right));
+  bottom: max(1.85rem, env(safe-area-inset-bottom));
+  z-index: 16;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 0.25s ease, visibility 0.25s ease;
+}
+
+.touch-controls.is-active {
+  opacity: 1;
+  visibility: visible;
+}
+
+.touch-pad {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  pointer-events: auto;
+}
+
+.touch-btn {
+  min-width: 52px;
+  height: 48px;
+  padding: 0 0.95rem;
+  border-radius: 16px;
+  border: 1px solid rgba(114, 229, 245, 0.34);
+  background: rgba(8, 24, 42, 0.72);
+  color: var(--text-primary);
+  font-size: 0.92rem;
+  font-weight: 700;
+  cursor: pointer;
+  backdrop-filter: blur(8px);
+  touch-action: none;
+  transition: transform 0.12s ease, background 0.15s ease;
+}
+
+.touch-btn:active {
+  transform: scale(0.94);
+  background: rgba(28, 72, 108, 0.9);
+}
+
+.touch-btn--jump {
+  border-color: rgba(255, 207, 110, 0.6);
+  background: rgba(255, 207, 110, 0.2);
+  color: var(--accent-gold);
+}
+
+.touch-btn--accent {
+  border-color: rgba(76, 224, 245, 0.52);
+  color: var(--accent-aqua);
+}
+
+/* Status Modal (Game Over / Level Complete) */
+.overlay--status {
+  z-index: 25;
+  background: rgba(4, 10, 18, 0.68);
+  backdrop-filter: blur(6px);
+}
+
+.status-card {
+  width: min(440px, 92vw);
+  padding: clamp(1.5rem, 4vw, 2.25rem);
+  border-radius: 24px;
+  background: linear-gradient(160deg, rgba(14, 37, 58, 0.94), rgba(7, 19, 32, 0.96));
+  border: 1px solid var(--border-glass);
+  box-shadow: var(--shadow-glow);
+  text-align: center;
+}
+
+.status-title {
+  font-family: var(--font-display);
+  font-size: clamp(1.6rem, 3.5vw, 2.1rem);
+  margin-bottom: 0.65rem;
+}
+
+.status-message {
+  color: var(--text-muted);
+  font-size: 0.96rem;
+  line-height: 1.5;
+  margin-bottom: 1.45rem;
+}
+
+.status-actions {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.btn-play--compact {
+  min-width: 165px;
+  padding: 0.75rem 1.65rem;
+  font-size: 0.98rem;
+}
+
+@media (hover: hover) and (pointer: fine) and (min-width: 900px) {
+  .touch-controls {
+    opacity: 0;
+  }
+
+  .touch-controls.is-active:hover {
+    opacity: 0.95;
+  }
 }
 
 .hud-chip__dot {
