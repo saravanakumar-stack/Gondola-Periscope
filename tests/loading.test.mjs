@@ -66,7 +66,9 @@ test('4. run_game.bat and netlify.toml are configured properly', () => {
   assert.ok(bat.includes('cd /d "%~dp0"'));
   assert.ok(bat.includes('8000'));
   assert.ok(bat.includes('http://localhost:%PORT%') || bat.includes('http://localhost:8000'));
-  assert.ok(bat.includes('LISTENING'), 'Launcher must check if port 8000 is already occupied');
+  assert.ok(bat.includes('Get-NetTCPConnection'), 'Launcher must check port 8000 listeners');
+  assert.ok(bat.includes('Stop-Process'), 'Launcher must stop stale/incorrect servers on port 8000');
+  assert.ok(bat.includes('application/javascript'), 'Launcher must enforce JavaScript MIME type');
 
   const netlify = fs.readFileSync(path.join(ROOT, 'netlify.toml'), 'utf8');
   assert.ok(netlify.includes('publish = "."'));

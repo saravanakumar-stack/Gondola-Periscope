@@ -199,6 +199,34 @@
         return;
       }
 
+      window.__GP_REPORT_SCRIPT_ERROR__ = function () {
+        var fallback = 'Failed to load required script js/main.js. Verify the server is serving the Gondola Periscope directory on port 8000.';
+        if (typeof window.fetch !== 'function') {
+          window.__GP_REPORT_BOOT_ERROR__(fallback);
+          return;
+        }
+        window.fetch('js/main.js', { cache: 'no-store' })
+          .then(function (res) {
+            var ct = res.headers.get('content-type') || 'unknown';
+            if (!res.ok) {
+              window.__GP_REPORT_BOOT_ERROR__(
+                'Failed to load js/main.js (HTTP ' + res.status + '). Another server or wrong directory may be running on port 8000. Run run_game.bat.'
+              );
+            } else if (ct.indexOf('javascript') === -1) {
+              window.__GP_REPORT_BOOT_ERROR__(
+                'Blocked js/main.js due to invalid MIME type (' + ct + '). Run run_game.bat to serve with application/javascript.'
+              );
+            } else {
+              window.__GP_REPORT_BOOT_ERROR__(
+                'js/main.js returned HTTP 200, but a dependent ES module import failed to load. Check js/ directory files.'
+              );
+            }
+          })
+          .catch(function () {
+            window.__GP_REPORT_BOOT_ERROR__(fallback);
+          });
+      };
+
       window.addEventListener('error', function (event) {
         if (!window.__GP_BOOTED__ && event && event.message) {
           window.__GP_REPORT_BOOT_ERROR__('Startup error: ' + event.message);
@@ -218,7 +246,7 @@
     id="main-module-script"
     type="module"
     src="js/main.js"
-    onerror="window.__GP_REPORT_BOOT_ERROR__ && window.__GP_REPORT_BOOT_ERROR__('Failed to load required script js/main.js. Check that the server is running and files exist.')"
+    onerror="window.__GP_REPORT_SCRIPT_ERROR__ && window.__GP_REPORT_SCRIPT_ERROR__()"
   ></script>
 </body>
 </html>
