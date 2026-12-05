@@ -51,15 +51,24 @@
 
         <div class="level-selector" role="group" aria-label="Select Starting Level">
           <button type="button" class="level-pill is-selected" data-level="1">
-            <span class="level-pill__num">01</span>
+            <span class="level-pill__top">
+              <span class="level-pill__num">01</span>
+              <span class="level-pill__status">Unlocked</span>
+            </span>
             <span class="level-pill__name">Snowy Mountain Station</span>
           </button>
-          <button type="button" class="level-pill" data-level="2">
-            <span class="level-pill__num">02</span>
+          <button type="button" class="level-pill is-locked" data-level="2" disabled>
+            <span class="level-pill__top">
+              <span class="level-pill__num">02</span>
+              <span class="level-pill__status">Locked</span>
+            </span>
             <span class="level-pill__name">Stormy Cable Crossing</span>
           </button>
-          <button type="button" class="level-pill" data-level="3">
-            <span class="level-pill__num">03</span>
+          <button type="button" class="level-pill is-locked" data-level="3" disabled>
+            <span class="level-pill__top">
+              <span class="level-pill__num">03</span>
+              <span class="level-pill__status">Locked</span>
+            </span>
             <span class="level-pill__name">Frozen Summit Challenge</span>
           </button>
         </div>
@@ -75,7 +84,7 @@
         </div>
 
         <p class="menu-hint">
-          Controls: A / D or Arrow Keys to move &bull; Space / W / Up to jump &bull; E to toggle periscope
+          Controls: A / D or Arrow Keys to move &bull; Space / W / Up to jump &bull; E to activate Prisms &amp; Periscope
         </p>
       </div>
     </section>
@@ -91,22 +100,37 @@
           <span class="hud-lives-label">Lives</span>
           <span id="hud-lives" class="hud-lives"></span>
         </div>
+        <div class="hud-chip hud-chip--score">
+          <span id="hud-score">Score: 0</span>
+        </div>
+        <div class="hud-chip hud-chip--prisms">
+          <span id="hud-prisms">Prisms: 0/1</span>
+        </div>
+        <div id="hud-corridor" class="hud-chip hud-chip--corridor" aria-hidden="true">
+          <span>Safe Corridor</span>
+        </div>
         <div class="hud-chip hud-chip--wind">
-          <span id="hud-wind">Wind: Steady</span>
+          <span id="hud-wind">Wind: Calm</span>
         </div>
       </div>
       <div class="hud-controls">
-        <button id="hud-periscope" type="button" class="hud-btn" title="Toggle periscope optics (E)">
-          Periscope
+        <button id="hud-periscope" type="button" class="hud-btn" title="Activate prism or toggle periscope (E)">
+          Activate (E)
         </button>
-        <button id="hud-next-level" type="button" class="hud-btn" title="Switch between the three levels">
-          Switch Level
+        <button id="hud-restart" type="button" class="hud-btn" title="Restart current level">
+          Restart
+        </button>
+        <button id="hud-mute" type="button" class="hud-btn hud-btn--ghost" title="Toggle sound effects">
+          Sound: On
         </button>
         <button id="menu-button" type="button" class="hud-btn hud-btn--ghost">
           Menu
         </button>
       </div>
     </header>
+
+    <!-- Contextual Tutorial & Event Banner -->
+    <div id="hud-banner" class="hud-banner" aria-live="polite" aria-hidden="true"></div>
 
     <!-- Responsive Touch / Mouse Gameplay Controls -->
     <div id="touch-controls" class="touch-controls" aria-hidden="true">
@@ -115,20 +139,24 @@
         <button id="touch-right" type="button" class="touch-btn" aria-label="Move Right">&#9654;</button>
       </div>
       <div class="touch-pad">
-        <button id="touch-periscope" type="button" class="touch-btn touch-btn--accent" aria-label="Toggle Periscope">Periscope</button>
+        <button id="touch-periscope" type="button" class="touch-btn touch-btn--accent" aria-label="Activate Prism or Periscope">Activate</button>
         <button id="touch-jump" type="button" class="touch-btn touch-btn--jump" aria-label="Jump">&#9650; Jump</button>
       </div>
     </div>
 
-    <!-- Respawn Exhausted / Level Complete Modal -->
+    <!-- Respawn Exhausted / Level Complete / Final Victory Modal -->
     <section id="status-overlay" class="overlay overlay--status" aria-hidden="true">
       <div class="status-card">
         <p id="status-eyebrow" class="eyebrow">CABLEWAY STATUS</p>
         <h2 id="status-title" class="status-title">Station Reached</h2>
         <p id="status-message" class="status-message"></p>
+        <p id="status-score" class="status-score"></p>
         <div class="status-actions">
           <button id="status-primary-btn" type="button" class="btn-play btn-play--compact">
             <span class="btn-play__label">Retry Level</span>
+          </button>
+          <button id="status-replay-btn" type="button" class="hud-btn">
+            Replay Level
           </button>
           <button id="status-menu-btn" type="button" class="hud-btn hud-btn--ghost">
             Main Menu

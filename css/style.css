@@ -246,11 +246,46 @@ body {
   box-shadow: 0 8px 24px rgba(255, 207, 110, 0.15);
 }
 
+.level-pill__top {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.4rem;
+}
+
 .level-pill__num {
   font-size: 0.7rem;
   font-weight: 800;
   letter-spacing: 0.14em;
   color: var(--accent-gold);
+}
+
+.level-pill__status {
+  font-size: 0.65rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  padding: 0.12rem 0.45rem;
+  border-radius: 999px;
+  background: rgba(92, 232, 255, 0.14);
+  color: var(--accent-aqua);
+}
+
+.level-pill.is-locked {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.level-pill.is-locked:hover {
+  transform: none;
+  border-color: rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.level-pill.is-locked .level-pill__status {
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--text-muted);
 }
 
 .level-pill__name {
@@ -390,6 +425,62 @@ body {
 
 .hud-chip--wind {
   color: #bcefff;
+  font-variant-numeric: tabular-nums;
+}
+
+.hud-chip--score {
+  color: var(--accent-gold);
+  font-variant-numeric: tabular-nums;
+}
+
+.hud-chip--prisms.is-aligned {
+  border-color: rgba(110, 255, 200, 0.55);
+  color: #8effd6;
+}
+
+.hud-chip--corridor {
+  display: none;
+  border-color: rgba(110, 255, 200, 0.65);
+  background: rgba(16, 68, 56, 0.82);
+  color: #8effd6;
+}
+
+.hud-chip--corridor.is-active {
+  display: inline-flex;
+}
+
+.hud-banner {
+  position: absolute;
+  top: max(4.35rem, calc(env(safe-area-inset-top) + 3.4rem));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 14;
+  max-width: min(680px, 90vw);
+  padding: 0.48rem 1.05rem;
+  border-radius: 999px;
+  background: rgba(7, 22, 38, 0.82);
+  border: 1px solid rgba(114, 229, 245, 0.28);
+  backdrop-filter: blur(8px);
+  color: #e6f7ff;
+  font-size: 0.82rem;
+  font-weight: 600;
+  text-align: center;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 0.25s ease, visibility 0.25s ease;
+}
+
+.hud-banner.is-active {
+  opacity: 1;
+  visibility: visible;
+}
+
+.status-score {
+  margin-bottom: 1.25rem;
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--accent-gold);
   font-variant-numeric: tabular-nums;
 }
 
