@@ -332,13 +332,15 @@ export class Player {
       const accel = this.grounded ? 1900 : 1320;
       this.vx += moveDir * accel * dt;
     } else {
-      const friction = this.grounded ? 13 : 2.2;
+      const friction = this.grounded ? 13 : 1.8;
       this.vx *= Math.exp(-friction * dt);
-      if (Math.abs(this.vx) < 4) this.vx = 0;
+      if (this.grounded && Math.abs(windForce) < 10 && Math.abs(this.vx) < 4) {
+        this.vx = 0;
+      }
     }
 
-    // Crosswind pushes airborne climbers noticeably and gently nudges grounded footing
-    const windInfluence = this.grounded ? 0.35 : 1.0;
+    // Crosswind pushes airborne climbers noticeably while crampons resist most ground drift
+    const windInfluence = this.grounded ? 0.15 : 1.35;
     this.vx += windForce * windInfluence * dt;
 
     const maxSpeed = 315;
