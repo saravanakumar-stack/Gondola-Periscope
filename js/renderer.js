@@ -63,6 +63,7 @@ export class Renderer {
       level,
       getCableY,
       getSentryPosition,
+      sentryStates = level.sentries || [],
       prismStates = level.prisms || [],
       conveyorStates = level.conveyors || [],
       movingPlatformStates = [],
@@ -83,7 +84,7 @@ export class Renderer {
     this.#drawSafeCorridors(ctx, prismStates, elapsed, minX, maxX);
     this.#drawRotatingPrisms(ctx, prismStates, level, elapsed, playerPos, minX, maxX);
     this.#drawPickups(ctx, pickupStates, elapsed, level, minX, maxX);
-    this.#drawPatrollingSentries(ctx, level, elapsed, getSentryPosition, minX, maxX);
+    this.#drawPatrollingSentries(ctx, sentryStates, level, elapsed, getSentryPosition, minX, maxX);
     this.#drawCableTowersAndCables(ctx, level, elapsed, getCableY);
   }
 
@@ -1076,30 +1077,55 @@ export class Renderer {
     ctx.restore();
   }
 
-  #drawPatrollingSentries(ctx, level, elapsed, getSentryPosition, minX, maxX) {
+  #drawPatrollingSentries(ctx, sentryStates, level, elapsed, getSentryPosition, minX, maxX) {
     ctx.save();
-    for (const sentry of level.sentries) {
-      const pos = getSentryPosition(sentry);
+    for (const sentry of sentryStates) {
+      const pos = sentry.x !== undefined && sentry.mode !== undefined ? sentry : getSentryPosition(sentry);
       if (!pos || pos.x < minX || pos.x > maxX) continue;
 
-      const hoverBob = Math.sin(elapsed * 6 + sentry.phase) * 1.4;
+      const mode = sentry.mode || 'patrol';
+      const hoverBob = Math.sin(elapsed * (mode === 'warning' ? 16 : 6) + sentry.phase) * 1.4;
       const sy = pos.y + hoverBob;
 
-      // Sweeping optical detection cone
-      const scanGrad = ctx.createLinearGradient(pos.x, sy, pos.x + pos.dir * 86, sy);
-      scanGrad.addColorStop(0, 'rgba(255, 126, 103, 0.36)');
-      scanGrad.addColorStop(1, 'rgba(255, 126, 103, 0)');
+      // Sweeping optical detection cone (intensifies in warning/attack states)
+      const coneLen = mode === 'patrol' ? 86 : 112;
+      const coneColor = mode === 'attack' ? '255, 62, 82' : mode === 'warning' ? '255, 198, 72' : '255, 126, 103';
+      const coneAlpha = mode === 'patrol' ? 0.34 : 0.56;
+      const scanGrad = ctx.createLinearGradient(pos.x, sy, pos.x + pos.dir * coneLen, sy);
+      scanGrad.addColorStop(0, `rgba(${coneColor}, ${coneAlpha})`);
+      scanGrad.addColorStop(1, `rgba(${coneColor}, 0)`);
       ctx.fillStyle = scanGrad;
       ctx.beginPath();
       ctx.moveTo(pos.x, sy - 4);
-      ctx.lineTo(pos.x + pos.dir * 86, sy - 18);
-      ctx.lineTo(pos.x + pos.dir * 86, sy + 14);
+      ctx.lineTo(pos.x + pos.dir * coneLen, sy - 20);
+      ctx.lineTo(pos.x + pos.dir * coneLen, sy + 16);
       ctx.lineTo(pos.x, sy + 4);
       ctx.closePath();
       ctx.fill();
 
+      // Warning telegraph ring & exclamation indicator before attack
+      if (mode === 'warning') {
+        const pulse = 0.5 + 0.5 * Math.sin(elapsed * 24);
+        ctx.strokeStyle = `rgba(255, 208, 92, ${(0.5 + pulse * 0.45).toFixed(2)})`;
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.arc(pos.x, sy, 22 + pulse * 8, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.fillStyle = '#ffcf56';
+        ctx.font = '800 15px "Segoe UI", system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('!', pos.x, sy - 26);
+      } else if (mode === 'attack' && sentry.pulseRadius > 0) {
+        ctx.strokeStyle = 'rgba(255, 76, 98, 0.85)';
+        ctx.lineWidth = 3.2;
+        ctx.beginPath();
+        ctx.arc(pos.x, sy, sentry.pulseRadius, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
       // Rotating top radar antenna
-      const antennaSweep = Math.sin(elapsed * 4.5 + sentry.phase) * 4;
+      const antennaSweep = Math.sin(elapsed * (mode === 'warning' ? 12 : 4.5) + sentry.phase) * 4;
       ctx.strokeStyle = '#9ec3dc';
       ctx.lineWidth = 2;
       ctx.beginPath();
@@ -1111,10 +1137,10 @@ export class Renderer {
 
       // Armored automaton chassis
       const bodyGrad = ctx.createLinearGradient(pos.x, sy - 12, pos.x, sy + 9);
-      bodyGrad.addColorStop(0, '#2a4966');
+      bodyGrad.addColorStop(0, mode === 'warning' ? '#4a3d2a' : '#2a4966');
       bodyGrad.addColorStop(1, '#122438');
       ctx.fillStyle = bodyGrad;
-      ctx.strokeStyle = '#a5cce6';
+      ctx.strokeStyle = mode === 'attack' ? '#ff647c' : mode === 'warning' ? '#ffcf56' : '#a5cce6';
       ctx.lineWidth = 1.6;
       ctx.beginPath();
       ctx.roundRect(pos.x - 13, sy - 11, 26, 19, 7);
@@ -1122,8 +1148,8 @@ export class Renderer {
       ctx.stroke();
 
       // Glowing sentry visor eye
-      ctx.fillStyle = level.sentryColor;
-      ctx.shadowColor = level.sentryColor;
+      ctx.fillStyle = mode === 'warning' ? '#ffcf56' : level.sentryColor;
+      ctx.shadowColor = mode === 'warning' ? '#ffcf56' : level.sentryColor;
       ctx.shadowBlur = 10;
       ctx.beginPath();
       ctx.arc(pos.x + pos.dir * 6, sy - 2, 3.6, 0, Math.PI * 2);

@@ -124,6 +124,27 @@ export class Gondola {
     ctx.save();
     ctx.translate(this.x, this.y);
 
+    // Respawn recovery flash ring
+    if (this.respawnFlashTimer > 0) {
+      const rt = 1 - this.respawnFlashTimer / 0.75;
+      ctx.strokeStyle = `rgba(110, 240, 255, ${(1 - rt).toFixed(2)})`;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(0, -24, 18 + rt * 32, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // Safe corridor optical shield aura
+    if (this.inSafeCorridor) {
+      ctx.strokeStyle = 'rgba(110, 255, 208, 0.72)';
+      ctx.fillStyle = 'rgba(110, 255, 208, 0.12)';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.ellipse(0, -24, 22, 30, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+
     // Overhead cable trolley carriage & twin spinning pulley wheels
     ctx.fillStyle = '#c8deee';
     ctx.beginPath();
@@ -254,6 +275,7 @@ export class Player {
     this.maxLives = 3;
     this.lives = 3;
     this.invulnTimer = 0;
+    this.respawnFlashTimer = 0;
     this.respawnPoint = { x: 140, y: 460 };
 
     this.periscopeActive = false;
@@ -298,6 +320,7 @@ export class Player {
     this.jumpBufferTimer = 0;
     this.lives = this.maxLives;
     this.invulnTimer = 0;
+    this.respawnFlashTimer = 0;
     this.respawnPoint = { x: spawn.x, y: spawn.y };
     this.periscopeActive = false;
     this.periscopeExt = 0;
@@ -366,6 +389,9 @@ export class Player {
     if (this.invulnTimer > 0) {
       this.invulnTimer = Math.max(0, this.invulnTimer - dt);
     }
+    if (this.respawnFlashTimer > 0) {
+      this.respawnFlashTimer = Math.max(0, this.respawnFlashTimer - dt);
+    }
     if (this.jumpBufferTimer > 0) {
       this.jumpBufferTimer = Math.max(0, this.jumpBufferTimer - dt);
     }
@@ -420,6 +446,7 @@ export class Player {
       this.coyoteTimer = Math.max(0, this.coyoteTimer - dt);
     }
 
+    let jumped = false;
     if (this.jumpBufferTimer > 0 && this.coyoteTimer > 0) {
       this.vy = -635;
       this.grounded = false;
@@ -431,6 +458,7 @@ export class Player {
       this.squashX = 0.82;
       this.squashY = 1.22;
       this.#spawnSnowPuff(-this.facing * 20, -40);
+      jumped = true;
     }
 
     // Gravity integration
@@ -553,7 +581,8 @@ export class Player {
       }
     }
 
-    if (!wasGrounded && this.grounded) {
+    const landed = !wasGrounded && this.grounded;
+    if (landed) {
       this.squashX = 1.2;
       this.squashY = 0.82;
       this.#spawnSnowPuff(-28, -28);
@@ -595,7 +624,7 @@ export class Player {
     const targetExt = this.periscopeActive ? 1 : 0;
     this.periscopeExt += (targetExt - this.periscopeExt) * Math.min(1, dt * 8);
 
-    return { landedPlatform, reachedGoal, newCheckpoint };
+    return { landedPlatform, reachedGoal, newCheckpoint, jumped, landed };
   }
 
   #spawnSnowPuff(vx, vy) {
@@ -635,6 +664,9 @@ export class Player {
       this.vy = 0;
       this.grounded = true;
       this.ridingGondola = false;
+      this.respawnFlashTimer = 0.75;
+      this.#spawnSnowPuff(-36, -45);
+      this.#spawnSnowPuff(36, -45);
     } else {
       this.vy = -380;
       this.vx = (knockbackDir || -this.facing) * 210;
@@ -672,6 +704,27 @@ export class Player {
 
     ctx.save();
     ctx.translate(this.x, this.y);
+
+    // Respawn recovery flash ring
+    if (this.respawnFlashTimer > 0) {
+      const rt = 1 - this.respawnFlashTimer / 0.75;
+      ctx.strokeStyle = `rgba(110, 240, 255, ${(1 - rt).toFixed(2)})`;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(0, -24, 18 + rt * 32, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // Safe corridor optical shield aura
+    if (this.inSafeCorridor) {
+      ctx.strokeStyle = 'rgba(110, 255, 208, 0.72)';
+      ctx.fillStyle = 'rgba(110, 255, 208, 0.12)';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.ellipse(0, -24, 22, 30, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
 
     // Subtle ground contact shadow
     if (this.grounded) {

@@ -40,17 +40,20 @@ export class Game {
     this.lastFrameTime = 0;
     this.rafId = null;
 
-    // Phase 4 gameplay state
+    // Phase 4 & 5 gameplay state
     this.prismStates = [];
     this.conveyorStates = [];
     this.movingPlatformStates = [];
     this.pickupStates = [];
+    this.sentryStates = [];
     this.exitGateUnlocked = false;
     this.score = 0;
     this.bonusScore = 0;
     this.maxProgressX = 0;
     this.feedbackText = '';
     this.feedbackTimer = 0;
+    this.shakeTimer = 0;
+    this.hitFlashTimer = 0;
 
     this.input = {
       left: false,
@@ -280,12 +283,22 @@ export class Game {
    * @param {number} dt
    */
   update(dt) {
+    if (this.state === 'paused') {
+      return;
+    }
+
     this.elapsed += dt;
     if (this.feedbackTimer > 0) {
       this.feedbackTimer = Math.max(0, this.feedbackTimer - dt);
       if (this.feedbackTimer === 0) {
         this.feedbackText = '';
       }
+    }
+    if (this.shakeTimer > 0) {
+      this.shakeTimer = Math.max(0, this.shakeTimer - dt);
+    }
+    if (this.hitFlashTimer > 0) {
+      this.hitFlashTimer = Math.max(0, this.hitFlashTimer - dt);
     }
 
     const windBase = this.level.crosswindStrength;
@@ -337,7 +350,7 @@ export class Game {
       const gondolaDeck = this.gondola.getDeckSurface();
       const barriers = (this.level.obstacles || []).filter((o) => o.kind === 'barrier');
 
-      const { reachedGoal, newCheckpoint } = this.player.update(
+      const { reachedGoal, newCheckpoint, jumped, landed } = this.player.update(
         dt,
         this.input,
         this.level.platforms,
@@ -351,6 +364,13 @@ export class Game {
         }
       );
 
+      if (jumped) {
+        this.sound.playJump();
+      }
+      if (landed) {
+        this.sound.playLand();
+      }
+
       if (newCheckpoint) {
         this.bonusScore += 100;
         this.sound.playCheckpoint();
@@ -359,6 +379,9 @@ export class Game {
 
       this.maxProgressX = Math.max(this.maxProgressX, this.player.x);
       this.player.inSafeCorridor = this.isPlayerInSafeCorridor();
+
+      // Update stateful sentry patrol, warning, and attack behavior
+      this.#updateSentries(dt);
 
       // Collect pickups
       this.#checkPickups();
@@ -376,8 +399,10 @@ export class Game {
 
       // Check abyss fall, spikes, and sentry collisions
       if (this.player.y > WORLD_HEIGHT + 85) {
+        this.#triggerHitVisuals();
         this.sound.playHit();
         const alive = this.player.applyHit({ respawnToCheckpoint: true });
+        this.#setFeedback(alive ? 'Respawned at Checkpoint!' : 'Out of Lives!');
         if (!alive) {
           this.setState('gameover');
           return;
@@ -458,9 +483,13 @@ export class Game {
       level
     });
 
+    // 2. World-space cliffs, stations, towers, decorations, prisms, sentries, gondola, player
+    const shakeX = this.shakeTimer > 0 ? (Math.sin(this.elapsed * 55) * 6 * (this.shakeTimer / 0.35)) : 0;
+    const shakeY = this.shakeTimer > 0 ? (Math.cos(this.elapsed * 48) * 4 * (this.shakeTimer / 0.35)) : 0;
+
     ctx.save();
     ctx.scale(viewScale, viewScale);
-    ctx.translate(-this.cameraX, 0);
+    ctx.translate(-this.cameraX + shakeX, shakeY);
 
     const getCableY = (x) => this.#computeCableY(x, level);
 
@@ -471,7 +500,8 @@ export class Game {
       crosswindForce: this.crosswindForce,
       level,
       getCableY,
-      getSentryPosition: (sentry) => this.#getSentryPosition(sentry),
+      getSentryPosition: (sentry) => sentry.x !== undefined ? sentry : this.#getSentryPosition(sentry),
+      sentryStates: this.sentryStates,
       prismStates: this.prismStates,
       conveyorStates: this.conveyorStates,
       movingPlatformStates: this.movingPlatformStates,
@@ -482,7 +512,7 @@ export class Game {
 
     this.gondola.draw(ctx, level);
 
-    if (this.state === 'playing' || this.state === 'gameover' || this.state === 'levelcomplete') {
+    if (this.state === 'playing' || this.state === 'paused' || this.state === 'gameover' || this.state === 'levelcomplete') {
       this.player.draw(ctx, level, this.windAccel);
     }
 
@@ -497,6 +527,13 @@ export class Game {
       snowflakes: this.snowflakes,
       windStreaks: this.windStreaks
     });
+
+    // Brief red impact vignette flash on damage
+    if (this.hitFlashTimer > 0) {
+      const alpha = (this.hitFlashTimer / 0.3) * 0.28;
+      ctx.fillStyle = `rgba(255, 82, 82, ${alpha.toFixed(3)})`;
+      ctx.fillRect(0, 0, width, height);
+    }
 
     if (this.state === 'playing') {
       this.#drawPlayingPrompt(ctx, width, height, level);
@@ -551,6 +588,26 @@ export class Game {
       collected: false
     }));
 
+    this.sentryStates = (this.level.sentries || []).map((s, idx) => {
+      const pos = this.#getSentryPosition(s, 0);
+      return {
+        ...s,
+        id: `sentry-${idx}`,
+        x: pos ? pos.x : 0,
+        y: pos ? pos.y : 0,
+        dir: pos ? pos.dir : 1,
+        halfW: 12,
+        halfH: 12,
+        patrolTime: 0,
+        mode: 'patrol', // 'patrol' | 'warning' | 'attack'
+        stateTimer: 0,
+        cooldownTimer: 0,
+        pulseRadius: 0
+      };
+    });
+
+    this.shakeTimer = 0;
+    this.hitFlashTimer = 0;
     this.exitGateUnlocked = this.#checkGateUnlocked();
   }
 
@@ -606,6 +663,7 @@ export class Game {
         pBox.bottom > obs.y + 4 &&
         pBox.top < obs.y + obs.h;
       if (hit) {
+        this.#triggerHitVisuals();
         this.sound.playHit();
         const knockbackDir = this.player.x < obs.x + obs.w * 0.5 ? -1 : 1;
         const alive = this.player.applyHit({ knockbackDir });
@@ -619,10 +677,7 @@ export class Game {
     // Safe corridor shields player from sentry detection & damage
     if (this.player.inSafeCorridor) return;
 
-    for (const sentry of this.level.sentries || []) {
-      const sPos = this.#getSentryPosition(sentry);
-      if (!sPos) continue;
-
+    for (const sPos of this.sentryStates) {
       const hit =
         pBox.right > sPos.x - sPos.halfW &&
         pBox.left < sPos.x + sPos.halfW &&
@@ -630,6 +685,7 @@ export class Game {
         pBox.top < sPos.y + sPos.halfH;
 
       if (hit) {
+        this.#triggerHitVisuals();
         this.sound.playHit();
         const knockbackDir = this.player.x < sPos.x ? -1 : 1;
         const alive = this.player.applyHit({ knockbackDir });
@@ -637,6 +693,78 @@ export class Game {
           this.setState('gameover');
         }
         break;
+      }
+    }
+  }
+
+  #triggerHitVisuals() {
+    this.shakeTimer = 0.35;
+    this.hitFlashTimer = 0.3;
+  }
+
+  #updateSentries(dt) {
+    const cfg = this.level.sentryConfig || {
+      detectRange: 120,
+      warningDuration: 0.55,
+      attackDuration: 0.35,
+      attackRadius: 48
+    };
+
+    for (const s of this.sentryStates) {
+      if (s.cooldownTimer > 0) {
+        s.cooldownTimer = Math.max(0, s.cooldownTimer - dt);
+      }
+
+      const dx = this.player.x - s.x;
+      const dy = Math.abs((this.player.y - 24) - s.y);
+      const dist = Math.abs(dx);
+      const inFront = Math.sign(dx) === s.dir || dist < 34;
+      const playerExposed = !this.player.inSafeCorridor && this.player.invulnTimer <= 0 && dy < 54;
+
+      if (s.mode === 'patrol') {
+        s.patrolTime += dt;
+        const pos = this.#getSentryPosition(s, s.patrolTime);
+        if (pos) {
+          s.x = pos.x;
+          s.y = pos.y;
+          s.dir = pos.dir;
+        }
+        s.pulseRadius = 0;
+
+        if (s.cooldownTimer <= 0 && playerExposed && inFront && dist <= cfg.detectRange) {
+          s.mode = 'warning';
+          s.dir = dx >= 0 ? 1 : -1;
+          s.stateTimer = cfg.warningDuration;
+          this.sound.playSentryWarning();
+        }
+      } else if (s.mode === 'warning') {
+        s.stateTimer = Math.max(0, s.stateTimer - dt);
+        if (!playerExposed || dist > cfg.detectRange * 1.35) {
+          s.mode = 'patrol';
+          s.stateTimer = 0;
+        } else if (s.stateTimer <= 0) {
+          s.mode = 'attack';
+          s.stateTimer = cfg.attackDuration;
+          s.pulseRadius = 10;
+
+          if (dist <= cfg.attackRadius + 24 && dy < 54) {
+            this.#triggerHitVisuals();
+            this.sound.playHit();
+            const alive = this.player.applyHit({ knockbackDir: dx >= 0 ? 1 : -1 });
+            if (!alive) {
+              this.setState('gameover');
+              return;
+            }
+          }
+        }
+      } else if (s.mode === 'attack') {
+        s.stateTimer = Math.max(0, s.stateTimer - dt);
+        s.pulseRadius = (1 - s.stateTimer / Math.max(0.05, cfg.attackDuration)) * cfg.attackRadius;
+        if (s.stateTimer <= 0) {
+          s.mode = 'patrol';
+          s.cooldownTimer = 0.85;
+          s.pulseRadius = 0;
+        }
       }
     }
   }
@@ -678,14 +806,14 @@ export class Game {
     return yAnchor + catenarySag + dynamicSway;
   }
 
-  #getSentryPosition(sentry) {
+  #getSentryPosition(sentry, timeOverride = this.elapsed) {
     const platform = this.level.platforms.find((p) => p.id === sentry.platformId);
     if (!platform) return null;
 
     const pad = 26;
     const travelSpan = Math.max(20, platform.w - pad * 2);
-    const t = 0.5 + 0.5 * Math.sin(this.elapsed * sentry.speed + sentry.phase);
-    const dir = Math.cos(this.elapsed * sentry.speed + sentry.phase) >= 0 ? 1 : -1;
+    const t = 0.5 + 0.5 * Math.sin(timeOverride * sentry.speed + sentry.phase);
+    const dir = Math.cos(timeOverride * sentry.speed + sentry.phase) >= 0 ? 1 : -1;
     const x = platform.x + pad + t * travelSpan;
     const y = platform.y - 14;
     return { x, y, dir, halfW: 12, halfH: 12 };
