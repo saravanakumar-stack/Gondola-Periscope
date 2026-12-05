@@ -354,3 +354,58 @@ export function getNextLevelId(currentId) {
   const nextIndex = index === -1 ? 0 : (index + 1) % LEVELS.length;
   return LEVELS[nextIndex].id;
 }
+
+/**
+ * Manage unlocked level progression and best scores in localStorage (with safe fallback).
+ * @param {Storage | null} storage
+ */
+export function createProgressStore(storage = globalThis.localStorage) {
+  const STORAGE_KEY = 'gondola_periscope_progress_v1';
+  let data = { unlockedLevel: 1, bestScores: {} };
+
+  const load = () => {
+    try {
+      const raw = storage?.getItem?.(STORAGE_KEY);
+      if (!raw) return;
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed.unlockedLevel === 'number') {
+        data.unlockedLevel = Math.max(1, Math.min(LEVELS.length, Math.floor(parsed.unlockedLevel)));
+      }
+      if (parsed && parsed.bestScores && typeof parsed.bestScores === 'object') {
+        data.bestScores = { ...parsed.bestScores };
+      }
+    } catch {
+      // Fallback safely when storage is unavailable
+    }
+  };
+
+  const save = () => {
+    try {
+      storage?.setItem?.(STORAGE_KEY, JSON.stringify(data));
+    } catch {
+      // Ignore storage quota/security errors
+    }
+  };
+
+  load();
+
+  return {
+    getUnlockedLevel: () => data.unlockedLevel,
+    isLevelUnlocked: (levelId) => levelId >= 1 && levelId <= data.unlockedLevel,
+    getBestScore: (levelId) => data.bestScores[levelId] || 0,
+    getTotalBestScore: () => LEVELS.reduce((sum, l) => sum + (data.bestScores[l.id] || 0), 0),
+    completeLevel: (levelId, score = 0) => {
+      const cleanScore = Math.max(0, Math.round(score));
+      data.bestScores[levelId] = Math.max(data.bestScores[levelId] || 0, cleanScore);
+      if (levelId >= data.unlockedLevel && levelId < LEVELS.length) {
+        data.unlockedLevel = levelId + 1;
+      }
+      save();
+      return { ...data };
+    },
+    reset: () => {
+      data = { unlockedLevel: 1, bestScores: {} };
+      save();
+    }
+  };
+}

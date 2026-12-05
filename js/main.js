@@ -1,10 +1,10 @@
 import { Game } from './game.js';
-import { getLevelById, getNextLevelId } from './levels.js';
+import { createProgressStore, getLevelById, getNextLevelId } from './levels.js';
 
 /**
  * Bootstrap Gondola Periscope: orchestrates loading progression,
- * main menu interactions, live gameplay HUD (lives, wind, periscope),
- * responsive keyboard/mouse/touch controls, and level/respawn modals.
+ * main menu level unlocking, live gameplay HUD (lives, score, prisms,
+ * safe corridor, wind, tutorial banner), responsive controls, and victory modals.
  */
 function bootstrap() {
   const canvas = document.getElementById('game-canvas');
@@ -21,9 +21,14 @@ function bootstrap() {
   const hudOverlay = document.getElementById('hud-overlay');
   const hudLevelLabel = document.getElementById('hud-level-label');
   const hudLives = document.getElementById('hud-lives');
+  const hudScore = document.getElementById('hud-score');
+  const hudPrisms = document.getElementById('hud-prisms');
+  const hudCorridor = document.getElementById('hud-corridor');
   const hudWind = document.getElementById('hud-wind');
+  const hudBanner = document.getElementById('hud-banner');
   const hudPeriscope = document.getElementById('hud-periscope');
-  const hudNextLevel = document.getElementById('hud-next-level');
+  const hudRestart = document.getElementById('hud-restart');
+  const hudMute = document.getElementById('hud-mute');
   const menuButton = document.getElementById('menu-button');
 
   const touchControls = document.getElementById('touch-controls');
@@ -36,11 +41,15 @@ function bootstrap() {
   const statusEyebrow = document.getElementById('status-eyebrow');
   const statusTitle = document.getElementById('status-title');
   const statusMessage = document.getElementById('status-message');
+  const statusScore = document.getElementById('status-score');
   const statusPrimaryBtn = document.getElementById('status-primary-btn');
+  const statusReplayBtn = document.getElementById('status-replay-btn');
   const statusMenuBtn = document.getElementById('status-menu-btn');
 
+  const progressStore = createProgressStore();
   let selectedLevelId = 1;
   let lastWindLabel = '';
+  let lastBannerText = '';
 
   const renderLives = (lives, maxLives) => {
     hudLives.innerHTML = '';
@@ -51,7 +60,30 @@ function bootstrap() {
     }
   };
 
-  const setActiveOverlay = (mode) => {
+  const refreshLevelPills = () => {
+    for (const pill of levelPills) {
+      const levelId = Number(pill.dataset.level);
+      const unlocked = progressStore.isLevelUnlocked(levelId);
+      const best = progressStore.getBestScore(levelId);
+      const statusEl = pill.querySelector('.level-pill__status');
+
+      pill.disabled = !unlocked;
+      pill.classList.toggle('is-locked', !unlocked);
+      pill.classList.toggle('is-selected', levelId === selectedLevelId);
+
+      if (statusEl) {
+        if (!unlocked) {
+          statusEl.textContent = 'Locked';
+        } else if (best > 0) {
+          statusEl.textContent = `Best ${best}`;
+        } else {
+          statusEl.textContent = 'Unlocked';
+        }
+      }
+    }
+  };
+
+  const setActiveOverlay = (mode, meta = {}) => {
     loadingScreen.classList.toggle('is-active', mode === 'loading');
     loadingScreen.setAttribute('aria-hidden', String(mode !== 'loading'));
 
@@ -65,6 +97,11 @@ function bootstrap() {
     touchControls.classList.toggle('is-active', mode === 'playing');
     touchControls.setAttribute('aria-hidden', String(mode !== 'playing'));
 
+    if (mode !== 'playing') {
+      hudBanner.classList.remove('is-active');
+      hudBanner.setAttribute('aria-hidden', 'true');
+    }
+
     const showStatus = mode === 'gameover' || mode === 'levelcomplete';
     statusOverlay.classList.toggle('is-active', showStatus);
     statusOverlay.setAttribute('aria-hidden', String(!showStatus));
@@ -74,29 +111,55 @@ function bootstrap() {
       statusEyebrow.textContent = 'SUMMIT RUN INTERRUPTED';
       statusTitle.textContent = 'Out of Lives';
       statusMessage.textContent = `You lost all lives on ${level.name}. Retry from the departure station or return to the menu.`;
+      statusScore.textContent = `Run Score: ${meta.score ?? 0}`;
       statusPrimaryBtn.querySelector('.btn-play__label').textContent = 'Retry Level';
+      statusReplayBtn.style.display = 'none';
     } else if (mode === 'levelcomplete') {
       const level = getLevelById(selectedLevelId);
-      statusEyebrow.textContent = 'TRAMWAY CROSSING CLEAR';
-      statusTitle.textContent = 'Station Reached!';
-      statusMessage.textContent = `Successfully crossed ${level.name}. Continue to the next alpine stage.`;
-      statusPrimaryBtn.querySelector('.btn-play__label').textContent = 'Next Level';
+      const runScore = meta.score ?? 0;
+      progressStore.completeLevel(selectedLevelId, runScore);
+      refreshLevelPills();
+
+      if (selectedLevelId === 3) {
+        // Final Victory Screen after completing all 3 levels
+        statusEyebrow.textContent = 'EXPEDITION COMPLETE';
+        statusTitle.textContent = 'Summit Conquered!';
+        statusMessage.textContent =
+          'You mastered all three alpine cableways, aligned every prism corridor, and reached the Frozen Summit Beacon.';
+        statusScore.textContent = `Final Stage Score: ${runScore}  •  Total Best Score: ${progressStore.getTotalBestScore()}`;
+        statusPrimaryBtn.querySelector('.btn-play__label').textContent = 'Play From Level 1';
+        statusReplayBtn.style.display = 'inline-flex';
+      } else {
+        statusEyebrow.textContent = 'TRAMWAY CROSSING CLEAR';
+        statusTitle.textContent = 'Station Reached!';
+        statusMessage.textContent = `Completed ${level.name}. Level ${selectedLevelId + 1} is now unlocked!`;
+        statusScore.textContent = `Level Score: ${runScore}`;
+        statusPrimaryBtn.querySelector('.btn-play__label').textContent = 'Next Level';
+        statusReplayBtn.style.display = 'inline-flex';
+      }
     }
   };
 
   const game = new Game(canvas, {
-    onStateChange: (nextState) => {
-      setActiveOverlay(nextState);
+    onStateChange: (nextState, meta) => {
+      setActiveOverlay(nextState, meta);
     },
     onHudChange: (hud) => {
       hudLevelLabel.textContent = `Level ${hud.levelId} — ${hud.levelName}`;
       renderLives(hud.lives, hud.maxLives);
+      hudScore.textContent = `Score: ${hud.score}`;
+      hudPrisms.textContent = hud.exitGateUnlocked
+        ? `Prisms: ${hud.alignedPrisms}/${hud.totalPrisms} (Gate Open)`
+        : `Prisms: ${hud.alignedPrisms}/${hud.totalPrisms}`;
+      hudPrisms.parentElement?.classList.toggle('is-aligned', hud.exitGateUnlocked);
+      hudCorridor.classList.toggle('is-active', Boolean(hud.inSafeCorridor));
+      hudCorridor.setAttribute('aria-hidden', String(!hud.inSafeCorridor));
       hudPeriscope.classList.toggle('is-active', hud.periscopeActive);
     }
   });
 
-  // Update live wind indicator smoothly on animation frames
-  const updateWindChip = () => {
+  // Update live wind indicator & tutorial/event banner smoothly on animation frames
+  const updateLiveChips = () => {
     if (game.state === 'playing') {
       const speed = Math.round(Math.abs(game.windAccel));
       const dir = game.windAccel >= 8 ? 'East' : game.windAccel <= -8 ? 'West' : 'Calm';
@@ -105,20 +168,23 @@ function bootstrap() {
         lastWindLabel = nextLabel;
         hudWind.textContent = nextLabel;
       }
+
+      const banner = game.getActiveBannerText();
+      if (banner !== lastBannerText) {
+        lastBannerText = banner;
+        hudBanner.textContent = banner;
+        hudBanner.classList.toggle('is-active', Boolean(banner));
+        hudBanner.setAttribute('aria-hidden', String(!banner));
+      }
     }
-    requestAnimationFrame(updateWindChip);
+    requestAnimationFrame(updateLiveChips);
   };
 
   const syncLevelUI = (levelId) => {
     selectedLevelId = levelId;
     const level = getLevelById(levelId);
     game.setLevel(levelId);
-
-    for (const pill of levelPills) {
-      const pillLevel = Number(pill.dataset.level);
-      pill.classList.toggle('is-selected', pillLevel === levelId);
-    }
-
+    refreshLevelPills();
     hudLevelLabel.textContent = `Level ${level.id} — ${level.name}`;
   };
 
@@ -126,10 +192,10 @@ function bootstrap() {
     setActiveOverlay('loading');
 
     const steps = [
-      { progress: 25, label: 'Initializing alpine tramway canvas...', delay: 160 },
-      { progress: 55, label: 'Calibrating gondola periscope optics...', delay: 190 },
-      { progress: 82, label: 'Preparing three mountain levels...', delay: 200 },
-      { progress: 100, label: 'Cableway ready. Board the gondola.', delay: 160 }
+      { progress: 25, label: 'Initializing alpine tramway canvas...', delay: 140 },
+      { progress: 55, label: 'Calibrating prism corridors & conveyors...', delay: 170 },
+      { progress: 82, label: 'Loading three mountain levels...', delay: 180 },
+      { progress: 100, label: 'Cableway ready. Board the gondola.', delay: 140 }
     ];
 
     const preloadEmblem = new Promise((resolve) => {
@@ -152,54 +218,64 @@ function bootstrap() {
     game.setState('menu');
   };
 
-  // Level selection pills on the main menu
+  // Level selection pills on the main menu (only unlocked levels selectable)
   for (const pill of levelPills) {
     pill.addEventListener('click', () => {
       const levelId = Number(pill.dataset.level) || 1;
+      if (!progressStore.isLevelUnlocked(levelId)) return;
       syncLevelUI(levelId);
     });
   }
 
   // Play button starts gameplay on selected level
   playButton.addEventListener('click', () => {
+    game.sound.unlock();
     syncLevelUI(selectedLevelId);
     game.setState('playing');
   });
 
-  // HUD buttons
+  // HUD controls
   hudPeriscope.addEventListener('click', () => {
     if (game.state === 'playing') {
       game.handleKey('KeyE', true);
     }
   });
 
-  hudNextLevel.addEventListener('click', () => {
-    syncLevelUI(getNextLevelId(selectedLevelId));
-    if (game.state !== 'playing') {
-      game.setState('playing');
-    }
+  hudRestart.addEventListener('click', () => {
+    syncLevelUI(selectedLevelId);
+    game.setState('playing');
+  });
+
+  hudMute.addEventListener('click', () => {
+    const muted = game.sound.toggleMute();
+    hudMute.textContent = muted ? 'Sound: Off' : 'Sound: On';
   });
 
   const returnToMenu = () => {
+    refreshLevelPills();
     game.setState('menu');
   };
 
   menuButton.addEventListener('click', returnToMenu);
   statusMenuBtn.addEventListener('click', returnToMenu);
 
+  statusReplayBtn.addEventListener('click', () => {
+    syncLevelUI(selectedLevelId);
+    game.setState('playing');
+  });
+
   statusPrimaryBtn.addEventListener('click', () => {
     if (game.state === 'levelcomplete') {
-      syncLevelUI(getNextLevelId(selectedLevelId));
+      const nextId = selectedLevelId === 3 ? 1 : getNextLevelId(selectedLevelId);
+      syncLevelUI(nextId);
     } else {
       syncLevelUI(selectedLevelId);
     }
     game.setState('playing');
   });
 
-  // Responsive viewport resize
   window.addEventListener('resize', () => game.resize());
 
-  // Keyboard controls
   window.addEventListener('keydown', (event) => {
     if (event.code === 'Escape' && game.state === 'playing') {
       returnToMenu();
@@ -242,7 +318,6 @@ function bootstrap() {
     game.handleKey('KeyE', true);
   });
 
-  // Canvas pointer fallback: tap left/right edges to steer, center to jump
   canvas.addEventListener('pointerdown', (event) => {
     if (game.state !== 'playing') return;
     const rect = canvas.getBoundingClientRect();
@@ -265,11 +340,12 @@ function bootstrap() {
   canvas.addEventListener('pointerup', clearCanvasPointer);
   canvas.addEventListener('pointercancel', clearCanvasPointer);
 
-  // Initialize canvas dimensions, animation loop, and boot sequence
+  // Initialize canvas dimensions, unlocked state, animation loop, and boot sequence
   game.resize();
   syncLevelUI(1);
+  refreshLevelPills();
   game.startLoop();
-  requestAnimationFrame(updateWindChip);
+  requestAnimationFrame(updateLiveChips);
   startLoadingSequence();
 }
 
