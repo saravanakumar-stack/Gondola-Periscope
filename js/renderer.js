@@ -1,4 +1,4 @@
-import { WORLD_HEIGHT } from './levels.js';
+import { PRISM_ANGLES, WORLD_HEIGHT } from './levels.js';
 
 /**
  * Modern 2D animated alpine graphics and atmospheric effects renderer.
@@ -48,20 +48,41 @@ export class Renderer {
 
   /**
    * Render world-space alpine cliffs, stations, cable towers with rotating pulleys,
+   * safe corridors, moving platforms, conveyors, obstacles, pickups, exit gates,
    * environmental decorations, rotating prisms, and articulated patrolling sentries.
    * Performs horizontal viewport culling for smooth performance.
    * @param {CanvasRenderingContext2D} ctx
-   * @param {{ cameraX: number, viewWorldWidth: number, elapsed: number, crosswindForce: number, level: object, getCableY: (x: number) => number, getSentryPosition: (s: object) => object | null }} state
+   * @param {object} state
    */
   renderWorldStructures(ctx, state) {
-    const { cameraX, viewWorldWidth, elapsed, crosswindForce, level, getCableY, getSentryPosition } = state;
+    const {
+      cameraX,
+      viewWorldWidth,
+      elapsed,
+      crosswindForce,
+      level,
+      getCableY,
+      getSentryPosition,
+      prismStates = level.prisms || [],
+      conveyorStates = level.conveyors || [],
+      movingPlatformStates = [],
+      pickupStates = [],
+      exitGateUnlocked = false,
+      playerPos = null
+    } = state;
     const minX = cameraX - 240;
     const maxX = cameraX + viewWorldWidth + 240;
 
     this.#drawPlatformsAndCliffs(ctx, level, elapsed, crosswindForce, minX, maxX);
+    this.#drawMovingPlatforms(ctx, movingPlatformStates, level, minX, maxX);
+    this.#drawConveyors(ctx, conveyorStates, elapsed, level, minX, maxX);
+    this.#drawObstacles(ctx, level.obstacles || [], level, minX, maxX);
     this.#drawStations(ctx, level, elapsed, crosswindForce, minX, maxX);
+    this.#drawExitGate(ctx, level.exitGate, exitGateUnlocked, elapsed, level, minX, maxX);
     this.#drawDecorations(ctx, level, elapsed, crosswindForce, minX, maxX);
-    this.#drawRotatingPrisms(ctx, level, elapsed, minX, maxX);
+    this.#drawSafeCorridors(ctx, prismStates, elapsed, minX, maxX);
+    this.#drawRotatingPrisms(ctx, prismStates, level, elapsed, playerPos, minX, maxX);
+    this.#drawPickups(ctx, pickupStates, elapsed, level, minX, maxX);
     this.#drawPatrollingSentries(ctx, level, elapsed, getSentryPosition, minX, maxX);
     this.#drawCableTowersAndCables(ctx, level, elapsed, getCableY);
   }
@@ -689,48 +710,321 @@ export class Renderer {
     ctx.restore();
   }
 
-  #drawRotatingPrisms(ctx, level, elapsed, minX, maxX) {
+  #drawMovingPlatforms(ctx, movingPlatforms, level, minX, maxX) {
+    if (!movingPlatforms || movingPlatforms.length === 0) return;
     ctx.save();
-    for (const anchor of level.prisms) {
-      if (anchor.x < minX || anchor.x > maxX) continue;
-      const angle = elapsed * level.prismSpeed + anchor.phase;
-      const bob = Math.sin(elapsed * 2.2 + anchor.phase) * 3;
+    for (const mp of movingPlatforms) {
+      if (mp.x + mp.w < minX || mp.x > maxX) continue;
 
-      // Ornate stone-and-brass optical pedestal
+      // Subtle guide rail behind the lift
+      ctx.strokeStyle = 'rgba(138, 214, 245, 0.22)';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([6, 6]);
+      ctx.beginPath();
+      ctx.moveTo(mp.xStart + mp.w * 0.5, mp.yStart + 9);
+      ctx.lineTo(mp.xEnd + mp.w * 0.5, mp.yEnd + 9);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Lift chassis & glowing propulsion thrusters
+      ctx.fillStyle = '#203c58';
+      ctx.strokeStyle = level.glowColor;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(mp.x, mp.y, mp.w, mp.h, 6);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = level.snowTint;
+      ctx.beginPath();
+      ctx.roundRect(mp.x, mp.y - 3, mp.w, 5, 3);
+      ctx.fill();
+
+      ctx.fillStyle = level.accentColor;
+      ctx.beginPath();
+      ctx.arc(mp.x + 14, mp.y + mp.h * 0.5, 3, 0, Math.PI * 2);
+      ctx.arc(mp.x + mp.w - 14, mp.y + mp.h * 0.5, 3, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  #drawConveyors(ctx, conveyors, elapsed, level, minX, maxX) {
+    if (!conveyors || conveyors.length === 0) return;
+    ctx.save();
+
+    for (const c of conveyors) {
+      if (c.x + c.w < minX || c.x > maxX) continue;
+
+      // Belt track casing
+      ctx.fillStyle = '#122234';
+      ctx.strokeStyle = c.dir > 0 ? '#5cf2b8' : '#ff9f6e';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.roundRect(c.x, c.y, c.w, c.h, 5);
+      ctx.fill();
+      ctx.stroke();
+
+      // Animated directional chevrons along the belt
+      const spacing = 22;
+      const scroll = ((elapsed * c.speed * 0.55 * c.dir) % spacing + spacing) % spacing;
+      ctx.strokeStyle = c.dir > 0 ? '#6effc8' : '#ffb07d';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      for (let bx = c.x + 10 + scroll; bx < c.x + c.w - 10; bx += spacing) {
+        const tip = c.dir * 5;
+        ctx.moveTo(bx - tip, c.y + 2.5);
+        ctx.lineTo(bx + tip, c.y + c.h * 0.5);
+        ctx.lineTo(bx - tip, c.y + c.h - 2.5);
+      }
+      ctx.stroke();
+
+      // End rollers
+      ctx.fillStyle = '#89aec9';
+      for (const rx of [c.x + 5, c.x + c.w - 5]) {
+        ctx.beginPath();
+        ctx.arc(rx, c.y + c.h * 0.5, 4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    ctx.restore();
+  }
+
+  #drawObstacles(ctx, obstacles, level, minX, maxX) {
+    if (!obstacles || obstacles.length === 0) return;
+    ctx.save();
+
+    for (const o of obstacles) {
+      if (o.x + o.w < minX || o.x > maxX) continue;
+
+      if (o.kind === 'barrier') {
+        // Frost-dusted alpine supply crate barrier
+        ctx.fillStyle = '#334e68';
+        ctx.strokeStyle = '#9ec3dc';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.roundRect(o.x, o.y, o.w, o.h, 4);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.strokeStyle = 'rgba(255, 207, 110, 0.45)';
+        ctx.beginPath();
+        ctx.moveTo(o.x + 4, o.y + 4);
+        ctx.lineTo(o.x + o.w - 4, o.y + o.h - 4);
+        ctx.moveTo(o.x + o.w - 4, o.y + 4);
+        ctx.lineTo(o.x + 4, o.y + o.h - 4);
+        ctx.stroke();
+
+        ctx.fillStyle = level.snowTint;
+        ctx.beginPath();
+        ctx.roundRect(o.x - 1, o.y - 3, o.w + 2, 5, 2.5);
+        ctx.fill();
+      } else if (o.kind === 'spikes') {
+        // Sharp glowing frost-crystal hazard spikes
+        const spikeCount = Math.max(2, Math.floor(o.w / 12));
+        const sw = o.w / spikeCount;
+        ctx.fillStyle = '#ff6f7d';
+        ctx.strokeStyle = '#ffdce0';
+        ctx.lineWidth = 1.2;
+        for (let i = 0; i < spikeCount; i++) {
+          const sx = o.x + i * sw;
+          ctx.beginPath();
+          ctx.moveTo(sx, o.y + o.h);
+          ctx.lineTo(sx + sw * 0.5, o.y);
+          ctx.lineTo(sx + sw, o.y + o.h);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+        }
+      }
+    }
+
+    ctx.restore();
+  }
+
+  #drawExitGate(ctx, gate, unlocked, elapsed, level, minX, maxX) {
+    if (!gate || gate.x + gate.w < minX || gate.x > maxX) return;
+    ctx.save();
+
+    // Stone & brass portal arch
+    ctx.fillStyle = '#182c42';
+    ctx.strokeStyle = unlocked ? '#6effc8' : '#ff8c70';
+    ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    ctx.roundRect(gate.x, gate.y, gate.w, gate.h, [24, 24, 3, 3]);
+    ctx.fill();
+    ctx.stroke();
+
+    if (unlocked) {
+      const portalGrad = ctx.createRadialGradient(
+        gate.x + gate.w * 0.5,
+        gate.y + gate.h * 0.52,
+        4,
+        gate.x + gate.w * 0.5,
+        gate.y + gate.h * 0.52,
+        gate.h * 0.6
+      );
+      portalGrad.addColorStop(0, '#ffffff');
+      portalGrad.addColorStop(0.45, 'rgba(110, 255, 200, 0.85)');
+      portalGrad.addColorStop(1, 'rgba(92, 232, 255, 0.1)');
+      ctx.fillStyle = portalGrad;
+      ctx.beginPath();
+      ctx.roundRect(gate.x + 6, gate.y + 8, gate.w - 12, gate.h - 10, [18, 18, 2, 2]);
+      ctx.fill();
+
+      // Swirling energy ring
+      ctx.strokeStyle = level.accentColor;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(gate.x + gate.w * 0.5, gate.y + gate.h * 0.52, 14 + Math.sin(elapsed * 4) * 2, 0, Math.PI * 2);
+      ctx.stroke();
+    } else {
+      // Locked energy barrier bars
+      ctx.strokeStyle = 'rgba(255, 118, 98, 0.85)';
+      ctx.lineWidth = 3;
+      for (let lx = gate.x + 14; lx < gate.x + gate.w - 10; lx += 13) {
+        ctx.beginPath();
+        ctx.moveTo(lx, gate.y + 10);
+        ctx.lineTo(lx, gate.y + gate.h - 4);
+        ctx.stroke();
+      }
+    }
+
+    ctx.fillStyle = unlocked ? '#8effd6' : '#ffb09e';
+    ctx.font = '700 10px "Segoe UI", system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(unlocked ? 'EXIT OPEN' : 'LOCKED', gate.x + gate.w * 0.5, gate.y - 8);
+    ctx.restore();
+  }
+
+  #drawSafeCorridors(ctx, prismStates, elapsed, minX, maxX) {
+    ctx.save();
+    for (const prism of prismStates) {
+      if (!prism.aligned || !prism.corridor) continue;
+      const c = prism.corridor;
+      if (c.x + c.w < minX || c.x > maxX) continue;
+
+      const shimmer = 0.18 + Math.sin(elapsed * 3.5) * 0.04;
+      const grad = ctx.createLinearGradient(c.x, c.y, c.x + c.w, c.y);
+      grad.addColorStop(0, `rgba(92, 255, 208, ${(shimmer + 0.08).toFixed(2)})`);
+      grad.addColorStop(0.5, `rgba(92, 232, 255, ${shimmer.toFixed(2)})`);
+      grad.addColorStop(1, 'rgba(92, 255, 208, 0.08)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.roundRect(c.x, c.y, c.w, c.h, 12);
+      ctx.fill();
+
+      ctx.strokeStyle = 'rgba(110, 255, 208, 0.65)';
+      ctx.lineWidth = 1.6;
+      ctx.setLineDash([8, 6]);
+      ctx.beginPath();
+      ctx.roundRect(c.x, c.y, c.w, c.h, 12);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      ctx.fillStyle = 'rgba(155, 255, 224, 0.85)';
+      ctx.font = '700 10px "Segoe UI", system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('SAFE CORRIDOR', c.x + c.w * 0.5, c.y + 14);
+    }
+    ctx.restore();
+  }
+
+  #drawPickups(ctx, pickupStates, elapsed, level, minX, maxX) {
+    if (!pickupStates || pickupStates.length === 0) return;
+    ctx.save();
+
+    for (const pk of pickupStates) {
+      if (pk.collected || pk.x < minX - 24 || pk.x > maxX + 24) continue;
+      const bob = Math.sin(elapsed * 3.2 + pk.x * 0.02) * 4;
+      const py = pk.y + bob;
+
+      const glow = ctx.createRadialGradient(pk.x, py, 2, pk.x, py, 20);
+      glow.addColorStop(0, 'rgba(120, 248, 255, 0.65)');
+      glow.addColorStop(1, 'rgba(120, 248, 255, 0)');
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(pk.x, py, 20, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = level.glowColor;
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(pk.x, py - 10);
+      ctx.lineTo(pk.x + 8, py);
+      ctx.lineTo(pk.x, py + 10);
+      ctx.lineTo(pk.x - 8, py);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    ctx.restore();
+  }
+
+  #drawRotatingPrisms(ctx, prismStates, level, elapsed, playerPos, minX, maxX) {
+    ctx.save();
+    for (const anchor of prismStates) {
+      if (anchor.x < minX || anchor.x > maxX) continue;
+      const angleIdx = anchor.angleIndex ?? 0;
+      const angle = PRISM_ANGLES[angleIdx] ?? elapsed * level.prismSpeed;
+      const bob = Math.sin(elapsed * 2.2 + (anchor.phase || 0)) * 3;
+      const isAligned = Boolean(anchor.aligned);
+
+      // Stone-and-brass optical pedestal
       ctx.fillStyle = '#1f364d';
       ctx.beginPath();
-      ctx.roundRect(anchor.x - 10, anchor.y + 18, 20, 14, 3);
+      ctx.roundRect(anchor.x - 14, anchor.y + 18, 28, 16, 4);
       ctx.fill();
-      ctx.strokeStyle = '#b4d6eb';
+      ctx.strokeStyle = isAligned ? '#6effc8' : '#b4d6eb';
       ctx.lineWidth = 3;
       ctx.beginPath();
       ctx.moveTo(anchor.x, anchor.y + 18);
       ctx.lineTo(anchor.x, anchor.y + 8);
       ctx.stroke();
 
-      ctx.save();
-      ctx.translate(anchor.x, anchor.y + bob);
-
-      // Dual opposing refracted volumetric prism beams
-      ctx.save();
-      ctx.rotate(angle);
-      for (const dir of [1, -1]) {
-        const beamGrad = ctx.createLinearGradient(0, 0, dir * 155, 0);
-        beamGrad.addColorStop(0, 'rgba(110, 240, 255, 0.36)');
-        beamGrad.addColorStop(1, 'rgba(110, 240, 255, 0)');
-        ctx.fillStyle = beamGrad;
+      // Activation counter pips (1/3 .. 3/3)
+      const countMod = anchor.activationCount ? (anchor.activationCount % 3 || 3) : 0;
+      for (let pip = 0; pip < 3; pip++) {
+        ctx.fillStyle = pip < countMod ? level.accentColor : 'rgba(255, 255, 255, 0.2)';
         ctx.beginPath();
-        ctx.moveTo(dir * 6, -3);
-        ctx.lineTo(dir * 155, -24);
-        ctx.lineTo(dir * 155, 24);
-        ctx.lineTo(dir * 6, 3);
-        ctx.closePath();
+        ctx.arc(anchor.x - 8 + pip * 8, anchor.y + 26, 2.3, 0, Math.PI * 2);
         ctx.fill();
       }
 
-      // 2D faceted rotating crystal prism
-      const facetShift = Math.cos(angle * 2) * 5;
-      ctx.fillStyle = level.glowColor;
+      ctx.save();
+      ctx.translate(anchor.x, anchor.y + bob);
+
+      // Activation shockwave pulse
+      if (anchor.pulseTimer > 0) {
+        const t = 1 - anchor.pulseTimer / 0.7;
+        ctx.strokeStyle = `rgba(110, 255, 208, ${(1 - t).toFixed(2)})`;
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.arc(0, 0, 16 + t * 34, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      // Directional beam reflecting current prism angle
+      ctx.save();
+      ctx.rotate(angle);
+      const beamColor = isAligned ? '110, 255, 208' : '110, 232, 255';
+      const beamGrad = ctx.createLinearGradient(0, 0, 145, 0);
+      beamGrad.addColorStop(0, `rgba(${beamColor}, ${isAligned ? 0.55 : 0.34})`);
+      beamGrad.addColorStop(1, `rgba(${beamColor}, 0)`);
+      ctx.fillStyle = beamGrad;
+      ctx.beginPath();
+      ctx.moveTo(6, -4);
+      ctx.lineTo(145, -24);
+      ctx.lineTo(145, 24);
+      ctx.lineTo(6, 4);
+      ctx.closePath();
+      ctx.fill();
+
+      // 2D faceted crystal prism
+      ctx.fillStyle = isAligned ? '#6effc8' : level.glowColor;
       ctx.strokeStyle = '#ffffff';
       ctx.lineWidth = 1.6;
       ctx.beginPath();
@@ -745,20 +1039,36 @@ export class Renderer {
       ctx.fillStyle = 'rgba(255, 255, 255, 0.48)';
       ctx.beginPath();
       ctx.moveTo(0, -16);
-      ctx.lineTo(facetShift, 0);
+      ctx.lineTo(4, 0);
       ctx.lineTo(0, 16);
       ctx.lineTo(-12, 0);
       ctx.closePath();
       ctx.fill();
       ctx.restore();
 
-      // Orbiting light motes around the prism
+      // Orbiting light motes
       for (let m = 0; m < 2; m++) {
-        const orbAngle = elapsed * 2.6 + anchor.phase + m * Math.PI;
-        ctx.fillStyle = level.accentColor;
+        const orbAngle = elapsed * 2.6 + (anchor.phase || 0) + m * Math.PI;
+        ctx.fillStyle = isAligned ? '#6effc8' : level.accentColor;
         ctx.beginPath();
         ctx.arc(Math.cos(orbAngle) * 19, Math.sin(orbAngle) * 9, 2.2, 0, Math.PI * 2);
         ctx.fill();
+      }
+
+      // Interactive prompt badge when player is nearby
+      if (playerPos && Math.abs(playerPos.x - anchor.x) <= 105 && Math.abs((playerPos.y - 24) - anchor.y) <= 95) {
+        ctx.fillStyle = 'rgba(8, 22, 38, 0.88)';
+        ctx.strokeStyle = level.accentColor;
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.roundRect(-34, -44, 68, 20, 6);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#ffffff';
+        ctx.font = '700 10px "Segoe UI", system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('PRESS E', 0, -30.5);
       }
 
       ctx.restore();
