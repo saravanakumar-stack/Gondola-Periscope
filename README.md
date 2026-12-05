@@ -2,16 +2,32 @@
 
 A modern 2D animated mountain aerial tramway platformer built with HTML5 Canvas, CSS3, and ES6+ JavaScript.
 
-## Features (Phases 1–4)
+## Gameplay & Mechanics
 
-- Clean, zero-dependency HTML5, CSS3, and ES6+ JavaScript architecture
-- Responsive full-viewport HTML5 Canvas with high-DPI scaling and smooth camera tracking
-- Animated loading screen, main menu with sequential level unlocking (`localStorage`), live HUD (lives, score, prism alignment, safe corridor indicator, crosswind, tutorial/event banner), sound toggle, restart/replay, and Final Victory screen
-- Three complete playable levels:
-  1. **Level 1 — Snowy Mountain Station**: Sunrise theme, interactive tutorial prompts, static obstacles, patrolling sentry, Prism Stalk Safe Corridor, aerial Gondola crossing, pickups, and Exit Gate
-  2. **Level 2 — Stormy Cable Crossing**: Storm theme, interconnected Prism Stalks, 3rd-activation conveyor direction reversal, moving lift platform, stronger crosswinds, multiple sentries, and Exit Gate
-  3. **Level 3 — Frozen Summit Challenge**: Arctic aurora theme, multi-node prism & conveyor summit puzzle, strong dynamic wind & cable sway, fast sentries, moving lift, and final summit Exit Gate
-- Web Audio API procedural sound effects (`js/audio.js`) for prism rotation, conveyor reversal, pickups, checkpoints, hits, gate unlock, and victory
+- **Aerial Gondola Cableways**: Ride suspended cable cars across wide alpine chasms while balancing against pendulum swing and mountain crosswinds.
+- **Prism Stalks & Safe Corridors**: Press `E` near a Prism Stalk to rotate its optical beam toward the target notch. Aligned prisms project a glowing **Safe Corridor** that shields you from patrolling sentries and unlocks the stage's **Exit Gate**.
+- **Third-Activation Conveyor Reversal**: Every **3rd activation** (`3/3`) of a Prism Stalk reverses the direction of adjacent conveyor belts, letting you cross opposing tracks safely.
+- **Checkpoints, Pickups & Scoring**: Reach intermediate checkpoint flags to save your respawn point (`+100`), collect Ice Shards (`+100`), align prisms (`+150`), and earn time and remaining-life bonuses on completion.
+- **Progression & Audio**: Completing Level 1 unlocks Level 2, completing Level 2 unlocks Level 3, and completing Level 3 presents the **Summit Conquered!** victory screen. Progress and best scores persist in `localStorage`. Includes original per-level Web Audio music and independent SFX/Music toggles.
+
+## Levels
+
+1. **Level 1 — Snowy Mountain Station** *(Beginner)*
+   - Warm sunrise over blue-white alpine peaks with contextual tutorial hints, static snow-crate barriers, a checkpoint, a Prism Stalk Safe Corridor past a patrolling sentry, an aerial Gondola crossing, ice spikes, and the departure Exit Gate.
+2. **Level 2 — Stormy Cable Crossing** *(Intermediate)*
+   - Dark drifting storm clouds, sheet-lightning highlights, stronger crosswinds, interconnected Prism Stalks paired with opposing conveyor belts reversed on every 3rd activation, a moving mountain lift, multiple sentries, and a storm-shelter Exit Gate.
+3. **Level 3 — Frozen Summit Challenge** *(Expert)*
+   - Arctic night sky with animated Aurora Borealis ribbons, intense crosswinds and cable sway, fast high-alert sentries, multi-node prism and conveyor puzzles, a moving lift ascent, and the final Frozen Summit Exit Gate.
+
+## Controls
+
+| Action | Keyboard | Mouse / Touch |
+| :--- | :--- | :--- |
+| Move Left / Right | `A` / `D` or `ArrowLeft` / `ArrowRight` | On-screen `◀` / `▶` buttons (or canvas left/right tap) |
+| Jump (Variable Height) | `Space`, `W`, or `ArrowUp` | On-screen `▲ Jump` button (or canvas center tap) |
+| Activate Prism / Toggle Periscope | `E`, `F`, or `Shift` | HUD `Activate (E)` or Touch `Activate` button |
+| Pause / Resume | `P` or `Escape` | HUD `Pause (P)` / Modal `Resume` |
+| Audio Controls | — | HUD `SFX: On/Off` and `Music: On/Off` buttons |
 
 ## Project Structure
 
@@ -19,6 +35,8 @@ A modern 2D animated mountain aerial tramway platformer built with HTML5 Canvas,
 Gondola Periscope/
 ├── index.html
 ├── README.md
+├── run_game.bat
+├── netlify.toml
 ├── .gitignore
 ├── css/
 │   └── style.css
@@ -30,9 +48,11 @@ Gondola Periscope/
 │   ├── levels.js
 │   └── audio.js
 ├── tests/
+│   ├── loading.test.mjs
 │   ├── phase2.test.mjs
 │   ├── phase3.test.mjs
-│   └── phase4.test.mjs
+│   ├── phase4.test.mjs
+│   └── phase5.test.mjs
 └── assets/
     ├── images/
     │   └── periscope-emblem.svg
@@ -45,12 +65,12 @@ ES modules require HTTP/HTTPS rather than opening `index.html` directly via `fil
 
 ### Windows One-Click Launcher
 
-Double-click `run_game.bat` (or run it from terminal). It checks if port `8000` is already in use (avoiding duplicate servers), starts a local HTTP server from the project root if needed, and opens `http://localhost:8000`.
+Double-click `run_game.bat` (or run it from terminal). It checks port `8000`, stops any stale or mismatched server on that port, avoids duplicate servers if Gondola Periscope is already running, serves the project root with proper JavaScript/CSS/SVG MIME types, and opens `http://localhost:8000`.
 
 ### Manual Local HTTP Server
 
 ```bash
-python -m http.server 8000
+python -m http.server 8000 --bind 127.0.0.1
 ```
 
 Then open `http://localhost:8000` in your browser.
@@ -59,8 +79,10 @@ Then open `http://localhost:8000` in your browser.
 
 All asset and ES module paths are relative (`css/style.css`, `js/main.js`, `assets/images/periscope-emblem.svg`), and `netlify.toml` configures `.` as the publish directory for zero-config static HTTPS deployment.
 
-Run the automated Phase 2, Phase 3, and Phase 4 test suites with Node.js:
+### Automated Tests
+
+Run all automated test suites with Node.js:
 
 ```bash
-node --test tests/phase2.test.mjs tests/phase3.test.mjs tests/phase4.test.mjs
+node --test tests/loading.test.mjs tests/phase2.test.mjs tests/phase3.test.mjs tests/phase4.test.mjs tests/phase5.test.mjs
 ```
