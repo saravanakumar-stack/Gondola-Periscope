@@ -1,11 +1,11 @@
 import { getLevelById, WORLD_HEIGHT } from './levels.js';
 import { Gondola, Player } from './player.js';
+import { Renderer } from './renderer.js';
 
 /**
  * Core 2D HTML5 Canvas engine for Gondola Periscope.
- * Manages responsive world-space camera scaling, alpine parallax scenes,
- * cableway suspension & pendulum sway, platform/sentry collisions,
- * wind forces, and gameplay state transitions.
+ * Coordinates simulation physics, camera transitions, collisions, and
+ * layered modern 2D rendering via Renderer.
  */
 export class Game {
   /**
@@ -27,6 +27,7 @@ export class Game {
 
     this.player = new Player();
     this.gondola = new Gondola();
+    this.renderer = new Renderer();
 
     this.cameraX = 0;
     this.elapsed = 0;
@@ -43,11 +44,8 @@ export class Game {
       down: false
     };
 
-    this.stars = this.#createStars(56);
-    this.snowflakes = this.#createSnowflakes(104);
-    this.windStreaks = this.#createWindStreaks(12);
-    this.farPeaks = this.#createMountainProfile(24, 0.36);
-    this.nearPeaks = this.#createMountainProfile(22, 0.25);
+    this.snowflakes = this.#createSnowflakes(110);
+    this.windStreaks = this.#createWindStreaks(14);
 
     this.#resetEntities();
   }
@@ -216,7 +214,6 @@ export class Game {
           return;
         }
       } else {
-        // Check patrolling sentry collisions
         this.#checkSentryCollisions();
       }
 
@@ -226,14 +223,14 @@ export class Game {
 
       this.#updateCamera(dt);
     } else if (this.state === 'menu' || this.state === 'loading') {
-      // Gently pan camera over the cableway showcase in menu backdrop
+      // Smoothly pan camera across the cableway showcase in menu backdrop
       const viewWorldWidth = this.#getViewWorldWidth();
       const maxCam = Math.max(0, this.level.worldWidth - viewWorldWidth);
-      const targetCam = Math.max(0, Math.min(maxCam, this.gondola.x - viewWorldWidth * 0.55));
+      const targetCam = Math.max(0, Math.min(maxCam, this.gondola.x - viewWorldWidth * 0.52));
       this.cameraX += (targetCam - this.cameraX) * Math.min(1, dt * 2.5);
     }
 
-    // Update atmospheric snow & wind streaks
+    // Update atmospheric snowfall & crosswind streaks
     const activeCount = Math.min(this.snowflakes.length, this.level.snowDensity);
     for (let i = 0; i < activeCount; i++) {
       const s = this.snowflakes[i];
@@ -260,26 +257,36 @@ export class Game {
   render() {
     const { ctx, width, height, level } = this;
     const viewScale = this.#getViewScale();
+    const viewWorldWidth = this.#getViewWorldWidth();
 
     ctx.clearRect(0, 0, width, height);
 
-    // Screen-space atmospheric sky & distant celestial backdrop
-    this.#drawSky(ctx, width, height, level);
-    this.#drawMoonAndStars(ctx, width, height, level);
-    this.#drawMountainLayer(ctx, width, height, this.farPeaks, 0.16, level.mountainFar, level.snowTint, 0.7);
-    this.#drawMountainLayer(ctx, width, height, this.nearPeaks, 0.34, level.mountainNear, level.snowTint, 0.9);
+    // 1. Sky, theme atmosphere (sunrise/storm/aurora), parallax mountains, valley fog
+    this.renderer.renderBackdrop(ctx, {
+      width,
+      height,
+      cameraX: this.cameraX,
+      elapsed: this.elapsed,
+      crosswindForce: this.crosswindForce,
+      level
+    });
 
-    // World-space platforms, cableway, sentries, prisms, gondola, and explorer
+    // 2. World-space cliffs, stations, towers, decorations, prisms, sentries, gondola, player
     ctx.save();
     ctx.scale(viewScale, viewScale);
     ctx.translate(-this.cameraX, 0);
 
     const getCableY = (x) => this.#computeCableY(x, level);
 
-    this.#drawMountainPlatforms(ctx, level);
-    this.#drawRotatingPrisms(ctx, level);
-    this.#drawPatrollingSentries(ctx, level);
-    this.#drawCablewayAndPylons(ctx, getCableY, level);
+    this.renderer.renderWorldStructures(ctx, {
+      cameraX: this.cameraX,
+      viewWorldWidth,
+      elapsed: this.elapsed,
+      crosswindForce: this.crosswindForce,
+      level,
+      getCableY,
+      getSentryPosition: (sentry) => this.#getSentryPosition(sentry)
+    });
 
     this.gondola.draw(ctx, level);
 
@@ -289,8 +296,16 @@ export class Game {
 
     ctx.restore();
 
-    // Screen-space crosswind streaks, snow, and optical vignette
-    this.#drawCrosswindAndSnow(ctx, width, height);
+    // 3. Foreground snow, crosswind ribbons, and depth mist
+    this.renderer.renderWeatherAndDepth(ctx, {
+      width,
+      height,
+      elapsed: this.elapsed,
+      crosswindForce: this.crosswindForce,
+      level,
+      snowflakes: this.snowflakes,
+      windStreaks: this.windStreaks
+    });
 
     if (this.state === 'playing') {
       this.#drawPlayingPrompt(ctx, width, height, level);
@@ -380,310 +395,9 @@ export class Game {
     });
   }
 
-  #drawSky(ctx, width, height, level) {
-    const grad = ctx.createLinearGradient(0, 0, 0, height);
-    grad.addColorStop(0, level.skyPalette[0]);
-    grad.addColorStop(0.55, level.skyPalette[1]);
-    grad.addColorStop(1, level.skyPalette[2]);
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, width, height);
-  }
-
-  #drawMoonAndStars(ctx, width, height, level) {
-    ctx.save();
-    for (const star of this.stars) {
-      const alpha = 0.3 + 0.55 * (0.5 + 0.5 * Math.sin(this.elapsed * star.twinkle + star.phase));
-      ctx.fillStyle = `rgba(235, 248, 255, ${alpha.toFixed(3)})`;
-      ctx.beginPath();
-      ctx.arc(star.x * width, star.y * height * 0.52, star.r, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    const moonX = width * 0.8;
-    const moonY = height * 0.18;
-    const moonR = Math.max(22, Math.min(42, width * 0.032));
-
-    const halo = ctx.createRadialGradient(moonX, moonY, moonR * 0.4, moonX, moonY, moonR * 3.6);
-    halo.addColorStop(0, 'rgba(215, 242, 255, 0.32)');
-    halo.addColorStop(1, 'rgba(215, 242, 255, 0)');
-    ctx.fillStyle = halo;
-    ctx.beginPath();
-    ctx.arc(moonX, moonY, moonR * 3.6, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.fillStyle = level.moonColor;
-    ctx.beginPath();
-    ctx.arc(moonX, moonY, moonR, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-  }
-
-  #drawMountainLayer(ctx, width, height, peaks, parallaxFactor, bodyColor, snowTint, snowOpacity) {
-    const step = width / 10;
-    const drift = (this.cameraX * parallaxFactor) % step;
-
-    ctx.save();
-    ctx.fillStyle = bodyColor;
-    ctx.beginPath();
-    ctx.moveTo(-step, height);
-
-    for (let i = 0; i < peaks.length; i++) {
-      const px = i * step - drift;
-      const py = height * peaks[i].yRatio;
-      ctx.lineTo(px, py);
-    }
-
-    ctx.lineTo(width + step * 3, height);
-    ctx.closePath();
-    ctx.fill();
-
-    ctx.fillStyle = snowTint;
-    ctx.globalAlpha = snowOpacity;
-    for (let i = 1; i < peaks.length - 1; i++) {
-      const peak = peaks[i];
-      if (!peak.snowCap) continue;
-      const px = i * step - drift;
-      const py = height * peak.yRatio;
-      const capW = step * 0.42;
-      const capH = height * 0.062;
-      ctx.beginPath();
-      ctx.moveTo(px, py);
-      ctx.lineTo(px + capW, py + capH);
-      ctx.lineTo(px + capW * 0.35, py + capH * 0.72);
-      ctx.lineTo(px, py + capH * 1.05);
-      ctx.lineTo(px - capW * 0.35, py + capH * 0.72);
-      ctx.lineTo(px - capW, py + capH);
-      ctx.closePath();
-      ctx.fill();
-    }
-    ctx.restore();
-  }
-
-  #drawMountainPlatforms(ctx, level) {
-    ctx.save();
-    for (const p of level.platforms) {
-      // Cliff pillar extending down into the canyon
-      ctx.fillStyle = '#091625';
-      ctx.beginPath();
-      ctx.moveTo(p.x + 16, p.y + p.h);
-      ctx.lineTo(p.x + p.w - 16, p.y + p.h);
-      ctx.lineTo(p.x + p.w - 4, WORLD_HEIGHT + 40);
-      ctx.lineTo(p.x + 4, WORLD_HEIGHT + 40);
-      ctx.closePath();
-      ctx.fill();
-
-      // Platform steel & timber deck
-      ctx.fillStyle = level.platformColor;
-      ctx.strokeStyle = p.kind === 'goal' ? level.accentColor : 'rgba(138, 214, 245, 0.38)';
-      ctx.lineWidth = p.kind === 'goal' ? 2.4 : 1.5;
-      ctx.beginPath();
-      ctx.roundRect(p.x, p.y, p.w, p.h, 6);
-      ctx.fill();
-      ctx.stroke();
-
-      // Snow layer crowning the platform
-      ctx.fillStyle = level.snowTint;
-      ctx.beginPath();
-      ctx.roundRect(p.x - 2, p.y - 4, p.w + 4, 7, 4);
-      ctx.fill();
-
-      // Checkpoint or Goal Station beacon mast
-      if (p.checkpoint || p.kind === 'goal') {
-        const flagX = p.x + p.w * 0.5;
-        ctx.strokeStyle = '#c8e4f5';
-        ctx.lineWidth = 3;
-        ctx.beginPath();
-        ctx.moveTo(flagX, p.y - 4);
-        ctx.lineTo(flagX, p.y - 46);
-        ctx.stroke();
-
-        ctx.fillStyle = p.kind === 'goal' ? level.accentColor : level.glowColor;
-        ctx.beginPath();
-        ctx.moveTo(flagX, p.y - 46);
-        ctx.lineTo(flagX + 26, p.y - 36);
-        ctx.lineTo(flagX, p.y - 26);
-        ctx.closePath();
-        ctx.fill();
-      }
-    }
-    ctx.restore();
-  }
-
-  #drawRotatingPrisms(ctx, level) {
-    ctx.save();
-    for (const anchor of level.prisms) {
-      const angle = this.elapsed * level.prismSpeed + anchor.phase;
-
-      ctx.strokeStyle = '#9fc4dc';
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.moveTo(anchor.x, anchor.y + 32);
-      ctx.lineTo(anchor.x, anchor.y + 10);
-      ctx.stroke();
-
-      ctx.save();
-      ctx.translate(anchor.x, anchor.y);
-      ctx.rotate(angle);
-
-      const beamGrad = ctx.createLinearGradient(0, 0, 145, 0);
-      beamGrad.addColorStop(0, 'rgba(92, 232, 255, 0.34)');
-      beamGrad.addColorStop(1, 'rgba(92, 232, 255, 0)');
-      ctx.fillStyle = beamGrad;
-      ctx.beginPath();
-      ctx.moveTo(6, -3);
-      ctx.lineTo(145, -24);
-      ctx.lineTo(145, 24);
-      ctx.lineTo(6, 3);
-      ctx.closePath();
-      ctx.fill();
-
-      ctx.fillStyle = level.glowColor;
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 1.6;
-      ctx.beginPath();
-      ctx.moveTo(0, -14);
-      ctx.lineTo(11, 0);
-      ctx.lineTo(0, 14);
-      ctx.lineTo(-11, 0);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      ctx.restore();
-    }
-    ctx.restore();
-  }
-
-  #drawPatrollingSentries(ctx, level) {
-    ctx.save();
-    for (const sentry of level.sentries) {
-      const pos = this.#getSentryPosition(sentry);
-      if (!pos) continue;
-
-      const scanGrad = ctx.createLinearGradient(pos.x, pos.y, pos.x + pos.dir * 72, pos.y);
-      scanGrad.addColorStop(0, 'rgba(255, 126, 103, 0.34)');
-      scanGrad.addColorStop(1, 'rgba(255, 126, 103, 0)');
-      ctx.fillStyle = scanGrad;
-      ctx.beginPath();
-      ctx.moveTo(pos.x, pos.y - 4);
-      ctx.lineTo(pos.x + pos.dir * 72, pos.y - 16);
-      ctx.lineTo(pos.x + pos.dir * 72, pos.y + 12);
-      ctx.lineTo(pos.x, pos.y + 4);
-      ctx.closePath();
-      ctx.fill();
-
-      ctx.fillStyle = '#192f45';
-      ctx.strokeStyle = '#99bdd4';
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      ctx.roundRect(pos.x - 11, pos.y - 10, 22, 18, 6);
-      ctx.fill();
-      ctx.stroke();
-
-      ctx.fillStyle = level.sentryColor;
-      ctx.beginPath();
-      ctx.arc(pos.x + pos.dir * 5, pos.y - 2, 3.3, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.fillStyle = '#09131e';
-      ctx.beginPath();
-      ctx.roundRect(pos.x - 12, pos.y + 7, 24, 5, 2.5);
-      ctx.fill();
-    }
-    ctx.restore();
-  }
-
-  #drawCablewayAndPylons(ctx, getCableY, level) {
-    const { xStart, xEnd } = level.cableway;
-    ctx.save();
-
-    for (const pylonX of [xStart, xEnd]) {
-      const topY = getCableY(pylonX) - 10;
-      const baseY = WORLD_HEIGHT;
-
-      ctx.strokeStyle = '#7599b5';
-      ctx.lineWidth = 4;
-      ctx.beginPath();
-      ctx.moveTo(pylonX - 18, baseY);
-      ctx.lineTo(pylonX - 4, topY);
-      ctx.lineTo(pylonX + 4, topY);
-      ctx.lineTo(pylonX + 18, baseY);
-      ctx.stroke();
-
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(pylonX - 12, (topY + baseY) * 0.56);
-      ctx.lineTo(pylonX + 12, (topY + baseY) * 0.56);
-      ctx.moveTo(pylonX - 16, topY + 8);
-      ctx.lineTo(pylonX + 16, topY + 8);
-      ctx.stroke();
-
-      ctx.fillStyle = level.accentColor;
-      ctx.beginPath();
-      ctx.arc(pylonX, topY - 4, 3.8, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    // Upper haul cable
-    ctx.strokeStyle = 'rgba(170, 218, 242, 0.45)';
-    ctx.lineWidth = 1.6;
-    ctx.beginPath();
-    for (let x = xStart; x <= xEnd; x += 16) {
-      const y = getCableY(x) - 12;
-      if (x === xStart) ctx.moveTo(x, y);
-      else ctx.lineTo(x, y);
-    }
-    ctx.stroke();
-
-    // Main load-bearing aerial gondola cableway
-    ctx.strokeStyle = '#cde8f8';
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    for (let x = xStart; x <= xEnd; x += 12) {
-      const y = getCableY(x);
-      if (x === xStart) ctx.moveTo(x, y);
-      else ctx.lineTo(x, y);
-    }
-    ctx.stroke();
-
-    ctx.restore();
-  }
-
-  #drawCrosswindAndSnow(ctx, width, height) {
-    ctx.save();
-
-    ctx.strokeStyle = 'rgba(206, 242, 255, 0.16)';
-    ctx.lineWidth = 1.5;
-    ctx.lineCap = 'round';
-    for (const streak of this.windStreaks) {
-      const sx = streak.x * width;
-      const sy = streak.y * height;
-      const len = streak.len * (0.7 + Math.abs(this.crosswindForce) * 0.35);
-      ctx.beginPath();
-      ctx.moveTo(sx, sy);
-      ctx.lineTo(sx + len, sy + this.crosswindForce * 3);
-      ctx.stroke();
-    }
-
-    const activeCount = Math.min(this.snowflakes.length, this.level.snowDensity);
-    for (let i = 0; i < activeCount; i++) {
-      const s = this.snowflakes[i];
-      ctx.fillStyle = `rgba(240, 250, 255, ${s.alpha.toFixed(2)})`;
-      ctx.beginPath();
-      ctx.arc(s.x * width, s.y * height, s.r, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    const mist = ctx.createLinearGradient(0, height * 0.84, 0, height);
-    mist.addColorStop(0, 'rgba(6, 16, 28, 0)');
-    mist.addColorStop(1, 'rgba(6, 16, 28, 0.45)');
-    ctx.fillStyle = mist;
-    ctx.fillRect(0, height * 0.84, width, height * 0.16);
-    ctx.restore();
-  }
-
   #drawPlayingPrompt(ctx, width, height, level) {
     ctx.save();
-    ctx.fillStyle = 'rgba(202, 240, 255, 0.68)';
+    ctx.fillStyle = 'rgba(202, 240, 255, 0.72)';
     ctx.font = '600 12px "Segoe UI", system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.fillText(
@@ -694,21 +408,11 @@ export class Game {
     ctx.restore();
   }
 
-  #createStars(count) {
-    return Array.from({ length: count }, () => ({
-      x: Math.random(),
-      y: Math.random(),
-      r: 0.8 + Math.random() * 1.5,
-      twinkle: 1.2 + Math.random() * 2.2,
-      phase: Math.random() * Math.PI * 2
-    }));
-  }
-
   #createSnowflakes(count) {
     return Array.from({ length: count }, () => ({
       x: Math.random(),
       y: Math.random(),
-      r: 1.1 + Math.random() * 2.2,
+      r: 1.1 + Math.random() * 2.4,
       fallSpeed: 0.08 + Math.random() * 0.14,
       drift: (Math.random() - 0.5) * 0.04,
       alpha: 0.35 + Math.random() * 0.55
@@ -720,13 +424,6 @@ export class Game {
       x: Math.random(),
       y: 0.14 + Math.random() * 0.64,
       len: 44 + Math.random() * 76
-    }));
-  }
-
-  #createMountainProfile(count, baseRatio) {
-    return Array.from({ length: count }, (_, idx) => ({
-      yRatio: baseRatio + (idx % 2 === 0 ? -1 : 1) * (0.04 + ((idx * 19) % 10) * 0.012) + 0.22,
-      snowCap: idx % 2 === 0
     }));
   }
 }
