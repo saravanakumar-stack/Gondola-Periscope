@@ -418,11 +418,14 @@ export class Player {
       this.x += this.activeConveyor.dir * this.activeConveyor.speed * dt;
     }
 
-    // Horizontal acceleration & mountain crosswind influence
+    // Horizontal acceleration with crisp turnaround response & crosswind influence
     const moveDir = (input.right ? 1 : 0) - (input.left ? 1 : 0);
     if (moveDir !== 0) {
       this.facing = moveDir;
-      const accel = this.grounded ? 1900 : 1320;
+      const isTurning = this.vx !== 0 && Math.sign(this.vx) !== moveDir;
+      const accel = this.grounded
+        ? (isTurning ? 3100 : 1950)
+        : (isTurning ? 1650 : 1320);
       this.vx += moveDir * accel * dt;
     } else {
       const friction = this.grounded ? 13 : 1.8;
@@ -480,7 +483,10 @@ export class Player {
     for (const p of solids) {
       const pRight = p.x + p.w;
       const pBottom = p.y + p.h;
-      const verticalOverlap = this.y > p.y + 8 && this.y - this.height < pBottom - 4;
+      const verticalOverlap =
+        this.y > p.y + 8 &&
+        this.prevY > p.y + 8 &&
+        this.y - this.height < pBottom - 4;
       if (verticalOverlap && this.x + halfW > p.x && this.x - halfW < pRight) {
         if (this.prevX <= p.x) {
           this.x = p.x - halfW;
@@ -494,6 +500,7 @@ export class Player {
 
     // Advance Y then resolve top-surface landing on barriers, platforms, lifts, and gondola deck
     const wasGrounded = this.grounded;
+    const preLandVy = this.vy;
     this.y += this.vy * dt;
     this.grounded = false;
     this.ridingGondola = false;
@@ -582,11 +589,16 @@ export class Player {
     }
 
     const landed = !wasGrounded && this.grounded;
+    const landedImpact = landed ? Math.min(1, Math.max(0.25, preLandVy / 680)) : 0;
     if (landed) {
-      this.squashX = 1.2;
-      this.squashY = 0.82;
-      this.#spawnSnowPuff(-28, -28);
-      this.#spawnSnowPuff(28, -28);
+      this.squashX = 1 + 0.24 * landedImpact;
+      this.squashY = 1 - 0.2 * landedImpact;
+      this.#spawnSnowPuff(-28 * (0.8 + landedImpact * 0.5), -28);
+      this.#spawnSnowPuff(28 * (0.8 + landedImpact * 0.5), -28);
+      if (landedImpact > 0.6) {
+        this.#spawnSnowPuff(-48, -42);
+        this.#spawnSnowPuff(48, -42);
+      }
     }
 
     // Smooth squash & stretch recovery
@@ -624,7 +636,7 @@ export class Player {
     const targetExt = this.periscopeActive ? 1 : 0;
     this.periscopeExt += (targetExt - this.periscopeExt) * Math.min(1, dt * 8);
 
-    return { landedPlatform, reachedGoal, newCheckpoint, jumped, landed };
+    return { landedPlatform, reachedGoal, newCheckpoint, jumped, landed, landedImpact };
   }
 
   #spawnSnowPuff(vx, vy) {

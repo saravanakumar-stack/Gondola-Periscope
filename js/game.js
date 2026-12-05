@@ -114,12 +114,15 @@ export class Game {
       }
       this.sound.startMusic(this.currentLevelId);
       this.sound.setMusicPaused(false);
-    } else if (nextState === 'paused') {
-      this.sound.setMusicPaused(true);
-    } else if (nextState === 'menu' || nextState === 'loading') {
-      this.sound.stopMusic();
     } else {
-      this.sound.setMusicPaused(true);
+      this.resetInput();
+      if (nextState === 'paused') {
+        this.sound.setMusicPaused(true);
+      } else if (nextState === 'menu' || nextState === 'loading') {
+        this.sound.stopMusic();
+      } else {
+        this.sound.setMusicPaused(true);
+      }
     }
 
     this.callbacks.onStateChange?.(nextState, {
@@ -128,6 +131,17 @@ export class Game {
       levelTime: this.levelTime
     });
     this.#emitHud();
+  }
+
+  /**
+   * Clear all active movement and jump input flags to prevent stuck keys.
+   */
+  resetInput() {
+    this.input.left = false;
+    this.input.right = false;
+    this.input.jump = false;
+    this.input.up = false;
+    this.input.down = false;
   }
 
   /**
@@ -190,7 +204,6 @@ export class Game {
         break;
       case 'KeyE':
       case 'KeyF':
-      case 'KeyP':
       case 'ShiftLeft':
       case 'ShiftRight':
         if (isDown && this.state === 'playing') {
@@ -412,7 +425,7 @@ export class Game {
       const gondolaDeck = this.gondola.getDeckSurface();
       const barriers = (this.level.obstacles || []).filter((o) => o.kind === 'barrier');
 
-      const { reachedGoal, newCheckpoint, jumped, landed } = this.player.update(
+      const { reachedGoal, newCheckpoint, jumped, landed, landedImpact } = this.player.update(
         dt,
         this.input,
         this.level.platforms,
@@ -429,7 +442,7 @@ export class Game {
       if (jumped) {
         this.sound.playJump();
       }
-      if (landed) {
+      if (landed && landedImpact > 0.25) {
         this.sound.playLand();
       }
 
