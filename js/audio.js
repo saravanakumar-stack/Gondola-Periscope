@@ -119,6 +119,7 @@ export class SoundManager {
 
     scheduleStep();
     this.musicTimerId = setInterval(scheduleStep, theme.tempoMs);
+    this.musicTimerId?.unref?.();
   }
 
   /**

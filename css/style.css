@@ -157,6 +157,27 @@ body {
   color: var(--accent-gold);
 }
 
+.loading-error {
+  margin-top: 1.1rem;
+  padding: 0.85rem 1rem;
+  border-radius: 14px;
+  background: rgba(122, 24, 38, 0.36);
+  border: 1px solid rgba(255, 118, 132, 0.45);
+  color: #ffd9de;
+  font-size: 0.84rem;
+  line-height: 1.45;
+  text-align: left;
+}
+
+.loading-error__message {
+  margin-bottom: 0.65rem;
+}
+
+.loading-card.has-error .progress-fill {
+  background: linear-gradient(90deg, #ff6b7a, #ff9b71);
+  box-shadow: 0 0 14px rgba(255, 107, 122, 0.45);
+}
+
 /* Main Menu */
 .overlay--menu {
   z-index: 20;

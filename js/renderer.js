@@ -767,10 +767,11 @@ export class Renderer {
       ctx.stroke();
 
       // Animated directional chevrons along the belt
+      const isReversedFlash = c.reverseFlashTimer > 0;
       const spacing = 22;
       const scroll = ((elapsed * c.speed * 0.55 * c.dir) % spacing + spacing) % spacing;
-      ctx.strokeStyle = c.dir > 0 ? '#6effc8' : '#ffb07d';
-      ctx.lineWidth = 2;
+      ctx.strokeStyle = isReversedFlash ? '#ffe07d' : c.dir > 0 ? '#6effc8' : '#ffb07d';
+      ctx.lineWidth = isReversedFlash ? 2.6 : 2;
       ctx.beginPath();
       for (let bx = c.x + 10 + scroll; bx < c.x + c.w - 10; bx += spacing) {
         const tip = c.dir * 5;
@@ -779,6 +780,14 @@ export class Renderer {
         ctx.lineTo(bx - tip, c.y + c.h - 2.5);
       }
       ctx.stroke();
+
+      // Clear reversal callout label when flipped on 3rd prism activation
+      if (isReversedFlash) {
+        ctx.fillStyle = '#ffe07d';
+        ctx.font = '700 10px "Segoe UI", system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(c.dir > 0 ? 'REVERSED >>>' : '<<< REVERSED', c.x + c.w * 0.5, c.y - 8);
+      }
 
       // End rollers
       ctx.fillStyle = '#89aec9';
@@ -998,10 +1007,26 @@ export class Renderer {
       ctx.save();
       ctx.translate(anchor.x, anchor.y + bob);
 
+      // Target alignment guide ring & green target notch so players see goal angle
+      const targetAngle = PRISM_ANGLES[anchor.alignedIndex ?? 0] ?? 0;
+      ctx.strokeStyle = isAligned ? 'rgba(110, 255, 208, 0.5)' : 'rgba(255, 207, 110, 0.32)';
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath();
+      ctx.arc(0, 0, 24, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      ctx.fillStyle = '#6effc8';
+      ctx.beginPath();
+      ctx.arc(Math.cos(targetAngle) * 24, Math.sin(targetAngle) * 24, 3.6, 0, Math.PI * 2);
+      ctx.fill();
+
       // Activation shockwave pulse
       if (anchor.pulseTimer > 0) {
         const t = 1 - anchor.pulseTimer / 0.7;
-        ctx.strokeStyle = `rgba(110, 255, 208, ${(1 - t).toFixed(2)})`;
+        const ringColor = isAligned ? '110, 255, 208' : '255, 198, 92';
+        ctx.strokeStyle = `rgba(${ringColor}, ${(1 - t).toFixed(2)})`;
         ctx.lineWidth = 2.5;
         ctx.beginPath();
         ctx.arc(0, 0, 16 + t * 34, 0, Math.PI * 2);
@@ -1056,20 +1081,28 @@ export class Renderer {
         ctx.fill();
       }
 
-      // Interactive prompt badge when player is nearby
+      // Interactive puzzle hint badge when player is nearby
       if (playerPos && Math.abs(playerPos.x - anchor.x) <= 105 && Math.abs((playerPos.y - 24) - anchor.y) <= 95) {
-        ctx.fillStyle = 'rgba(8, 22, 38, 0.88)';
-        ctx.strokeStyle = level.accentColor;
-        ctx.lineWidth = 1.4;
+        const hasConveyor = (anchor.linkedConveyors && anchor.linkedConveyors.length > 0);
+        const label = isAligned
+          ? 'ALIGNED (E)'
+          : hasConveyor
+            ? `PRESS E (${countMod}/3 REV)`
+            : 'PRESS E TO ALIGN';
+        const boxW = Math.max(78, label.length * 6.8 + 16);
+
+        ctx.fillStyle = 'rgba(8, 22, 38, 0.92)';
+        ctx.strokeStyle = isAligned ? '#6effc8' : level.accentColor;
+        ctx.lineWidth = 1.5;
         ctx.beginPath();
-        ctx.roundRect(-34, -44, 68, 20, 6);
+        ctx.roundRect(-boxW * 0.5, -48, boxW, 21, 6);
         ctx.fill();
         ctx.stroke();
 
-        ctx.fillStyle = '#ffffff';
+        ctx.fillStyle = isAligned ? '#8effd6' : '#ffffff';
         ctx.font = '700 10px "Segoe UI", system-ui, sans-serif';
         ctx.textAlign = 'center';
-        ctx.fillText('PRESS E', 0, -30.5);
+        ctx.fillText(label, 0, -34);
       }
 
       ctx.restore();

@@ -54,6 +54,7 @@ export class Game {
     this.feedbackTimer = 0;
     this.shakeTimer = 0;
     this.hitFlashTimer = 0;
+    this.transitionTimer = 0;
 
     this.input = {
       left: false,
@@ -98,20 +99,64 @@ export class Game {
   }
 
   /**
-   * Transition engine state ('loading' | 'menu' | 'playing' | 'gameover' | 'levelcomplete').
-   * @param {'loading' | 'menu' | 'playing' | 'gameover' | 'levelcomplete'} nextState
+   * Transition engine state ('loading' | 'menu' | 'playing' | 'paused' | 'gameover' | 'levelcomplete').
+   * Preserves entity positions and music state when resuming from 'paused'.
+   * @param {'loading' | 'menu' | 'playing' | 'paused' | 'gameover' | 'levelcomplete'} nextState
    */
   setState(nextState) {
+    const prevState = this.state;
     this.state = nextState;
+
     if (nextState === 'playing') {
-      this.#resetEntities();
+      if (prevState !== 'paused') {
+        this.#resetEntities();
+        this.transitionTimer = 0.45;
+      }
+      this.sound.startMusic(this.currentLevelId);
+      this.sound.setMusicPaused(false);
+    } else if (nextState === 'paused') {
+      this.sound.setMusicPaused(true);
+    } else if (nextState === 'menu' || nextState === 'loading') {
+      this.sound.stopMusic();
+    } else {
+      this.sound.setMusicPaused(true);
     }
+
     this.callbacks.onStateChange?.(nextState, {
       levelId: this.currentLevelId,
       score: this.score,
       levelTime: this.levelTime
     });
     this.#emitHud();
+  }
+
+  /**
+   * Pause active gameplay without resetting progress or restarting music.
+   */
+  pause() {
+    if (this.state === 'playing') {
+      this.setState('paused');
+    }
+  }
+
+  /**
+   * Resume gameplay from the paused state seamlessly.
+   */
+  resume() {
+    if (this.state === 'paused') {
+      this.setState('playing');
+    }
+  }
+
+  /**
+   * Toggle between playing and paused states.
+   */
+  togglePause() {
+    if (this.state === 'playing') {
+      this.pause();
+    } else if (this.state === 'paused') {
+      this.resume();
+    }
   }
 
   /**
@@ -181,6 +226,7 @@ export class Game {
 
     if (!closest) return false;
 
+    const wasAligned = closest.aligned;
     closest.activationCount += 1;
     closest.angleIndex = (closest.angleIndex + 1) % PRISM_ANGLES.length;
     closest.aligned = closest.angleIndex === closest.alignedIndex;
@@ -204,6 +250,7 @@ export class Game {
         const isAdjacent = Math.abs((conv.x + conv.w * 0.5) - closest.x) < 380;
         if (isLinked || (closest.linkedConveyors?.length === 0 && isAdjacent)) {
           conv.dir *= -1;
+          conv.reverseFlashTimer = 1.8;
           reversedConveyor = true;
         }
       }
@@ -212,16 +259,21 @@ export class Game {
     const wasUnlocked = this.exitGateUnlocked;
     this.exitGateUnlocked = this.#checkGateUnlocked();
 
-    if (reversedConveyor) {
+    if (reversedConveyor && closest.aligned) {
       this.sound.playConveyorReverse();
-      this.#setFeedback('3rd Activation: Conveyor Direction Reversed!');
+      this.#setFeedback('3/3 Activations: Conveyor Reversed & Safe Corridor Aligned!');
+    } else if (reversedConveyor) {
+      this.sound.playConveyorReverse();
+      this.#setFeedback('3/3 Activations: Conveyor Reversed — Rotate Again to Align!');
     } else if (!wasUnlocked && this.exitGateUnlocked) {
       this.sound.playGateUnlock();
-      this.#setFeedback('All Prisms Aligned — Exit Gate Unlocked!');
+      this.#setFeedback('Puzzle Solved! All Prisms Aligned — Exit Gate Unlocked!');
     } else if (closest.aligned) {
-      this.#setFeedback('Safe Corridor Projected!');
+      this.#setFeedback('Prism Aligned — Safe Corridor Active!');
+    } else if (wasAligned && !closest.aligned) {
+      this.#setFeedback('Misaligned — Safe Corridor Hidden! Press E to Re-align.');
     } else {
-      this.#setFeedback(`Prism Rotated (${closest.activationCount % 3 || 3}/3)`);
+      this.#setFeedback(`Prism Misaligned (${closest.activationCount % 3 || 3}/3) — Align to Target Notch`);
     }
 
     this.#updateScore();
@@ -276,6 +328,7 @@ export class Game {
       cancelAnimationFrame(this.rafId);
       this.rafId = null;
     }
+    this.sound.stopMusic();
   }
 
   /**
@@ -299,6 +352,15 @@ export class Game {
     }
     if (this.hitFlashTimer > 0) {
       this.hitFlashTimer = Math.max(0, this.hitFlashTimer - dt);
+    }
+    if (this.transitionTimer > 0) {
+      this.transitionTimer = Math.max(0, this.transitionTimer - dt);
+    }
+
+    for (const conv of this.conveyorStates) {
+      if (conv.reverseFlashTimer > 0) {
+        conv.reverseFlashTimer = Math.max(0, conv.reverseFlashTimer - dt);
+      }
     }
 
     const windBase = this.level.crosswindStrength;
@@ -535,6 +597,13 @@ export class Game {
       ctx.fillRect(0, 0, width, height);
     }
 
+    // Smooth fade-in curtain when entering or switching levels
+    if (this.transitionTimer > 0) {
+      const fadeAlpha = this.transitionTimer / 0.45;
+      ctx.fillStyle = `rgba(4, 11, 20, ${fadeAlpha.toFixed(3)})`;
+      ctx.fillRect(0, 0, width, height);
+    }
+
     if (this.state === 'playing') {
       this.#drawPlayingPrompt(ctx, width, height, level);
     }
@@ -564,7 +633,7 @@ export class Game {
       };
     });
 
-    this.conveyorStates = (this.level.conveyors || []).map((c) => ({ ...c }));
+    this.conveyorStates = (this.level.conveyors || []).map((c) => ({ ...c, reverseFlashTimer: 0 }));
 
     this.movingPlatformStates = (this.level.movingPlatforms || []).map((m) => {
       const t = 0.5 + 0.5 * Math.sin(m.phase || 0);
@@ -608,6 +677,7 @@ export class Game {
 
     this.shakeTimer = 0;
     this.hitFlashTimer = 0;
+    this.transitionTimer = 0;
     this.exitGateUnlocked = this.#checkGateUnlocked();
   }
 

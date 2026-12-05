@@ -6,8 +6,63 @@ import { createProgressStore, getLevelById, getNextLevelId } from './levels.js';
  * main menu level unlocking, live gameplay HUD (lives, score, prisms,
  * safe corridor, wind, tutorial banner), responsive controls, and victory modals.
  */
+function reportBootError(message) {
+  if (typeof window !== 'undefined' && typeof window.__GP_REPORT_BOOT_ERROR__ === 'function') {
+    window.__GP_REPORT_BOOT_ERROR__(message);
+    return;
+  }
+  const statusEl = document.getElementById('loading-status');
+  const errorBox = document.getElementById('loading-error');
+  const errorMsg = document.getElementById('loading-error-message');
+  if (statusEl) statusEl.textContent = 'Startup error';
+  if (errorMsg) errorMsg.textContent = message;
+  if (errorBox) errorBox.hidden = false;
+}
+
+function loadRequiredImage(src, timeoutMs = 4000) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    let settled = false;
+    const timer = window.setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      reject(new Error(`Timed out loading required asset: ${src}`));
+    }, timeoutMs);
+
+    img.onload = () => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(timer);
+      resolve();
+    };
+
+    img.onerror = () => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(timer);
+      reject(new Error(`Failed to load required asset: ${src}`));
+    };
+
+    img.src = src;
+  });
+}
+
 function bootstrap() {
+  if (window.location.protocol === 'file:') {
+    reportBootError(
+      'Blocked by browser CORS policy on file:// URLs. Run run_game.bat or open http://localhost:8000.'
+    );
+    return;
+  }
+
+  window.__GP_BOOTED__ = true;
+
   const canvas = document.getElementById('game-canvas');
+  if (!canvas || !canvas.getContext('2d')) {
+    reportBootError('HTML5 2D Canvas is unavailable or #game-canvas could not be initialized.');
+    return;
+  }
+
   const loadingScreen = document.getElementById('loading-screen');
   const loadingBarFill = document.getElementById('loading-bar-fill');
   const loadingProgressbar = document.getElementById('loading-progressbar');
@@ -188,34 +243,32 @@ function bootstrap() {
     hudLevelLabel.textContent = `Level ${level.id} — ${level.name}`;
   };
 
+  const setLoadingProgress = (progress, label) => {
+    loadingBarFill.style.width = `${progress}%`;
+    loadingProgressbar.setAttribute('aria-valuenow', String(progress));
+    loadingStatus.textContent = label;
+    loadingPercent.textContent = `${progress}%`;
+  };
+
   const startLoadingSequence = async () => {
     setActiveOverlay('loading');
+    setLoadingProgress(15, 'Verifying alpine tramway assets...');
 
-    const steps = [
-      { progress: 25, label: 'Initializing alpine tramway canvas...', delay: 140 },
-      { progress: 55, label: 'Calibrating prism corridors & conveyors...', delay: 170 },
-      { progress: 82, label: 'Loading three mountain levels...', delay: 180 },
-      { progress: 100, label: 'Cableway ready. Board the gondola.', delay: 140 }
-    ];
+    try {
+      await loadRequiredImage('assets/images/periscope-emblem.svg');
+      setLoadingProgress(45, 'Initializing alpine tramway canvas...');
+      await new Promise((resolve) => setTimeout(resolve, 90));
 
-    const preloadEmblem = new Promise((resolve) => {
-      const img = new Image();
-      img.onload = () => resolve();
-      img.onerror = () => resolve();
-      img.src = 'assets/images/periscope-emblem.svg';
-    });
+      setLoadingProgress(75, 'Calibrating prism corridors & three mountain levels...');
+      await new Promise((resolve) => setTimeout(resolve, 100));
 
-    await preloadEmblem;
+      setLoadingProgress(100, 'Cableway ready. Board the gondola.');
+      await new Promise((resolve) => setTimeout(resolve, 120));
 
-    for (const step of steps) {
-      loadingBarFill.style.width = `${step.progress}%`;
-      loadingProgressbar.setAttribute('aria-valuenow', String(step.progress));
-      loadingStatus.textContent = step.label;
-      loadingPercent.textContent = `${step.progress}%`;
-      await new Promise((resolve) => setTimeout(resolve, step.delay));
+      game.setState('menu');
+    } catch (err) {
+      reportBootError(err?.message || 'Unexpected error while loading Gondola Periscope assets.');
     }
-
-    game.setState('menu');
   };
 
   // Level selection pills on the main menu (only unlocked levels selectable)
@@ -349,4 +402,18 @@ function bootstrap() {
   startLoadingSequence();
 }
 
-document.addEventListener('DOMContentLoaded', bootstrap);
+function startApp() {
+  try {
+    bootstrap();
+  } catch (err) {
+    reportBootError(err?.message || 'Failed to initialize Gondola Periscope.');
+  }
+}
+
+if (typeof document !== 'undefined') {
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', startApp);
+  } else {
+    startApp();
+  }
+}

@@ -33,6 +33,10 @@
           <span id="loading-status" class="loading-status">Initializing aerial tramway engine...</span>
           <span id="loading-percent" class="loading-percent">0%</span>
         </div>
+        <div id="loading-error" class="loading-error" role="alert" hidden>
+          <p id="loading-error-message" class="loading-error__message"></p>
+          <button id="loading-retry-btn" type="button" class="hud-btn">Reload Page</button>
+        </div>
       </div>
     </section>
 
@@ -166,6 +170,55 @@
     </section>
   </main>
 
-  <script type="module" src="js/main.js"></script>
+  <script>
+    (function () {
+      window.__GP_BOOTED__ = false;
+      window.__GP_REPORT_BOOT_ERROR__ = function (message) {
+        var card = document.querySelector('.loading-card');
+        var statusEl = document.getElementById('loading-status');
+        var errorBox = document.getElementById('loading-error');
+        var errorMsg = document.getElementById('loading-error-message');
+        var retryBtn = document.getElementById('loading-retry-btn');
+
+        if (card) card.classList.add('has-error');
+        if (statusEl) statusEl.textContent = 'Startup blocked';
+        if (errorMsg) errorMsg.textContent = message;
+        if (errorBox) errorBox.hidden = false;
+        if (retryBtn && !retryBtn.dataset.bound) {
+          retryBtn.dataset.bound = '1';
+          retryBtn.addEventListener('click', function () {
+            window.location.reload();
+          });
+        }
+      };
+
+      if (window.location.protocol === 'file:') {
+        window.__GP_REPORT_BOOT_ERROR__(
+          'Blocked by browser CORS policy on file:// URLs. Run run_game.bat or open http://localhost:8000 (or an HTTPS host).'
+        );
+        return;
+      }
+
+      window.addEventListener('error', function (event) {
+        if (!window.__GP_BOOTED__ && event && event.message) {
+          window.__GP_REPORT_BOOT_ERROR__('Startup error: ' + event.message);
+        }
+      });
+
+      window.setTimeout(function () {
+        if (!window.__GP_BOOTED__) {
+          window.__GP_REPORT_BOOT_ERROR__(
+            'Required game scripts did not finish loading. Ensure all js/ files are served over HTTP/HTTPS with JavaScript MIME types.'
+          );
+        }
+      }, 6000);
+    })();
+  </script>
+  <script
+    id="main-module-script"
+    type="module"
+    src="js/main.js"
+    onerror="window.__GP_REPORT_BOOT_ERROR__ && window.__GP_REPORT_BOOT_ERROR__('Failed to load required script js/main.js. Check that the server is running and files exist.')"
+  ></script>
 </body>
 </html>

@@ -41,11 +41,23 @@ Gondola Periscope/
 
 ## Running Locally & Testing
 
-Serve the project root over any static HTTP server (ES modules require HTTP rather than `file://`):
+ES modules require HTTP/HTTPS rather than opening `index.html` directly via `file://` (which browsers block due to CORS policy).
+
+### Windows One-Click Launcher
+
+Double-click `run_game.bat` (or run it from terminal). It checks if port `8000` is already in use (avoiding duplicate servers), starts a local HTTP server from the project root if needed, and opens `http://localhost:8000`.
+
+### Manual Local HTTP Server
 
 ```bash
-python -m http.server 8080
+python -m http.server 8000
 ```
+
+Then open `http://localhost:8000` in your browser.
+
+### Static HTTPS Hosting (Netlify)
+
+All asset and ES module paths are relative (`css/style.css`, `js/main.js`, `assets/images/periscope-emblem.svg`), and `netlify.toml` configures `.` as the publish directory for zero-config static HTTPS deployment.
 
 Run the automated Phase 2, Phase 3, and Phase 4 test suites with Node.js:
 
