@@ -1,16 +1,18 @@
-import { getLevelById, WORLD_HEIGHT } from './levels.js';
+import { SoundManager } from './audio.js';
+import { getLevelById, PRISM_ANGLES, WORLD_HEIGHT } from './levels.js';
 import { Gondola, Player } from './player.js';
 import { Renderer } from './renderer.js';
 
 /**
  * Core 2D HTML5 Canvas engine for Gondola Periscope.
- * Coordinates simulation physics, camera transitions, collisions, and
- * layered modern 2D rendering via Renderer.
+ * Coordinates simulation physics, prism activation & rotation, safe corridor
+ * detection, 3rd-activation conveyor reversal, moving platforms, obstacles,
+ * pickups, scoring, exit gates, and layered 2D rendering.
  */
 export class Game {
   /**
    * @param {HTMLCanvasElement} canvas
-   * @param {{ onStateChange?: (state: string) => void, onHudChange?: (hud: object) => void }} callbacks
+   * @param {{ onStateChange?: (state: string, meta?: object) => void, onHudChange?: (hud: object) => void }} callbacks
    */
   constructor(canvas, callbacks = {}) {
     this.canvas = canvas;
@@ -28,13 +30,27 @@ export class Game {
     this.player = new Player();
     this.gondola = new Gondola();
     this.renderer = new Renderer();
+    this.sound = new SoundManager();
 
     this.cameraX = 0;
     this.elapsed = 0;
+    this.levelTime = 0;
     this.crosswindForce = 0;
     this.windAccel = 0;
     this.lastFrameTime = 0;
     this.rafId = null;
+
+    // Phase 4 gameplay state
+    this.prismStates = [];
+    this.conveyorStates = [];
+    this.movingPlatformStates = [];
+    this.pickupStates = [];
+    this.exitGateUnlocked = false;
+    this.score = 0;
+    this.bonusScore = 0;
+    this.maxProgressX = 0;
+    this.feedbackText = '';
+    this.feedbackTimer = 0;
 
     this.input = {
       left: false,
@@ -87,7 +103,11 @@ export class Game {
     if (nextState === 'playing') {
       this.#resetEntities();
     }
-    this.callbacks.onStateChange?.(nextState);
+    this.callbacks.onStateChange?.(nextState, {
+      levelId: this.currentLevelId,
+      score: this.score,
+      levelTime: this.levelTime
+    });
     this.#emitHud();
   }
 
@@ -97,6 +117,10 @@ export class Game {
    * @param {boolean} isDown
    */
   handleKey(code, isDown) {
+    if (isDown) {
+      this.sound.unlock();
+    }
+
     switch (code) {
       case 'ArrowLeft':
       case 'KeyA':
@@ -117,17 +141,107 @@ export class Game {
         this.input.jump = isDown;
         break;
       case 'KeyE':
+      case 'KeyF':
       case 'KeyP':
       case 'ShiftLeft':
       case 'ShiftRight':
         if (isDown && this.state === 'playing') {
-          this.player.togglePeriscope();
+          const activated = this.activateNearestPrism();
+          if (!activated) {
+            this.player.togglePeriscope();
+          }
           this.#emitHud();
         }
         break;
       default:
         break;
     }
+  }
+
+  /**
+   * Activate the nearest Prism Stalk within interaction distance, rotating its
+   * beam/corridor and reversing linked conveyors on every 3rd activation.
+   * @returns {boolean} True if a prism stalk was activated
+   */
+  activateNearestPrism() {
+    let closest = null;
+    let bestDist = Infinity;
+
+    for (const prism of this.prismStates) {
+      const dx = Math.abs(this.player.x - prism.x);
+      const dy = Math.abs((this.player.y - 24) - prism.y);
+      if (dx <= 105 && dy <= 95 && dx < bestDist) {
+        closest = prism;
+        bestDist = dx;
+      }
+    }
+
+    if (!closest) return false;
+
+    closest.activationCount += 1;
+    closest.angleIndex = (closest.angleIndex + 1) % PRISM_ANGLES.length;
+    closest.aligned = closest.angleIndex === closest.alignedIndex;
+    closest.pulseTimer = 0.7;
+
+    // Also briefly extend personal periscope optics visually
+    this.player.periscopeActive = true;
+
+    if (closest.aligned && !closest.scoredAlignment) {
+      closest.scoredAlignment = true;
+      this.bonusScore += 150;
+    }
+
+    this.sound.playPrismRotate(closest.aligned);
+
+    // Every 3rd activation reverses adjacent/linked conveyor directions
+    let reversedConveyor = false;
+    if (closest.activationCount % 3 === 0) {
+      for (const conv of this.conveyorStates) {
+        const isLinked = closest.linkedConveyors?.includes(conv.id);
+        const isAdjacent = Math.abs((conv.x + conv.w * 0.5) - closest.x) < 380;
+        if (isLinked || (closest.linkedConveyors?.length === 0 && isAdjacent)) {
+          conv.dir *= -1;
+          reversedConveyor = true;
+        }
+      }
+    }
+
+    const wasUnlocked = this.exitGateUnlocked;
+    this.exitGateUnlocked = this.#checkGateUnlocked();
+
+    if (reversedConveyor) {
+      this.sound.playConveyorReverse();
+      this.#setFeedback('3rd Activation: Conveyor Direction Reversed!');
+    } else if (!wasUnlocked && this.exitGateUnlocked) {
+      this.sound.playGateUnlock();
+      this.#setFeedback('All Prisms Aligned — Exit Gate Unlocked!');
+    } else if (closest.aligned) {
+      this.#setFeedback('Safe Corridor Projected!');
+    } else {
+      this.#setFeedback(`Prism Rotated (${closest.activationCount % 3 || 3}/3)`);
+    }
+
+    this.#updateScore();
+    return true;
+  }
+
+  /**
+   * Check whether the player is currently inside any active Safe Corridor.
+   * @returns {boolean}
+   */
+  isPlayerInSafeCorridor() {
+    const pBox = this.player.getBounds();
+    const cx = (pBox.left + pBox.right) * 0.5;
+    const cy = (pBox.top + pBox.bottom) * 0.5;
+
+    for (const prism of this.prismStates) {
+      if (!prism.aligned || !prism.corridor) continue;
+      const c = prism.corridor;
+      if (cx >= c.x && cx <= c.x + c.w && cy >= c.y && cy <= c.y + c.h) {
+        return true;
+      }
+    }
+    return false;
   }
 
   /**
@@ -167,9 +281,14 @@ export class Game {
    */
   update(dt) {
     this.elapsed += dt;
-    const windBase = this.level.crosswindStrength;
+    if (this.feedbackTimer > 0) {
+      this.feedbackTimer = Math.max(0, this.feedbackTimer - dt);
+      if (this.feedbackTimer === 0) {
+        this.feedbackText = '';
+      }
+    }
 
-    // Gusting mountain crosswind oscillates smoothly over time
+    const windBase = this.level.crosswindStrength;
     this.crosswindForce =
       Math.sin(this.elapsed * 0.85) * windBase +
       Math.cos(this.elapsed * 2.05) * (windBase * 0.35);
@@ -178,6 +297,28 @@ export class Game {
     this.windAccel = normalizedWind * this.level.windForceMax;
 
     const getCableY = (x) => this.#computeCableY(x, this.level);
+
+    // Update moving mountain lift platforms
+    for (const mp of this.movingPlatformStates) {
+      const prevX = mp.x;
+      const prevY = mp.y;
+      const t = 0.5 + 0.5 * Math.sin(this.elapsed * mp.speed + mp.phase);
+      mp.x = mp.xStart + (mp.xEnd - mp.xStart) * t;
+      mp.y = mp.yStart + (mp.yEnd - mp.yStart) * t;
+      mp.dx = mp.x - prevX;
+      mp.dy = mp.y - prevY;
+      mp.left = mp.x;
+      mp.right = mp.x + mp.w;
+      mp.top = mp.y;
+      mp.bottom = mp.y + mp.h;
+    }
+
+    // Update prism pulse timers
+    for (const prism of this.prismStates) {
+      if (prism.pulseTimer > 0) {
+        prism.pulseTimer = Math.max(0, prism.pulseTimer - dt);
+      }
+    }
 
     // Update suspended gondola along its cableway
     this.gondola.update(
@@ -189,48 +330,81 @@ export class Game {
     );
 
     if (this.state === 'playing') {
+      this.levelTime += dt;
       const prevLives = this.player.lives;
+      const prevCorridor = this.player.inSafeCorridor;
+      const prevScore = this.score;
       const gondolaDeck = this.gondola.getDeckSurface();
+      const barriers = (this.level.obstacles || []).filter((o) => o.kind === 'barrier');
 
-      const { reachedGoal } = this.player.update(
+      const { reachedGoal, newCheckpoint } = this.player.update(
         dt,
         this.input,
         this.level.platforms,
         gondolaDeck,
         this.level.worldWidth,
-        this.windAccel
+        this.windAccel,
+        {
+          movingPlatforms: this.movingPlatformStates,
+          conveyors: this.conveyorStates,
+          barriers
+        }
       );
 
-      if (reachedGoal) {
+      if (newCheckpoint) {
+        this.bonusScore += 100;
+        this.sound.playCheckpoint();
+        this.#setFeedback('Checkpoint Reached!');
+      }
+
+      this.maxProgressX = Math.max(this.maxProgressX, this.player.x);
+      this.player.inSafeCorridor = this.isPlayerInSafeCorridor();
+
+      // Collect pickups
+      this.#checkPickups();
+
+      // Check exit gate completion (or goal platform if no exitGate configured)
+      if (this.#checkExitGateEntered(reachedGoal)) {
+        const timeBonus = Math.max(0, Math.round(500 - this.levelTime * 5));
+        const lifeBonus = this.player.lives * 100;
+        this.bonusScore += timeBonus + lifeBonus;
+        this.#updateScore();
+        this.sound.playVictory();
         this.setState('levelcomplete');
         return;
       }
 
-      // Check chasm fall and respawn at last checkpoint
+      // Check abyss fall, spikes, and sentry collisions
       if (this.player.y > WORLD_HEIGHT + 85) {
+        this.sound.playHit();
         const alive = this.player.applyHit({ respawnToCheckpoint: true });
         if (!alive) {
           this.setState('gameover');
           return;
         }
       } else {
-        this.#checkSentryCollisions();
+        this.#checkHazardCollisions();
       }
 
-      if (this.player.lives !== prevLives) {
+      this.#updateScore();
+
+      if (
+        this.player.lives !== prevLives ||
+        this.player.inSafeCorridor !== prevCorridor ||
+        this.score !== prevScore
+      ) {
         this.#emitHud();
       }
 
       this.#updateCamera(dt);
     } else if (this.state === 'menu' || this.state === 'loading') {
-      // Smoothly pan camera across the cableway showcase in menu backdrop
       const viewWorldWidth = this.#getViewWorldWidth();
       const maxCam = Math.max(0, this.level.worldWidth - viewWorldWidth);
       const targetCam = Math.max(0, Math.min(maxCam, this.gondola.x - viewWorldWidth * 0.52));
       this.cameraX += (targetCam - this.cameraX) * Math.min(1, dt * 2.5);
     }
 
-    // Update atmospheric snowfall & crosswind streaks
+    // Update snowfall & crosswind streaks
     const activeCount = Math.min(this.snowflakes.length, this.level.snowDensity);
     for (let i = 0; i < activeCount; i++) {
       const s = this.snowflakes[i];
@@ -252,6 +426,20 @@ export class Game {
   }
 
   /**
+   * Return current contextual tutorial or event banner message.
+   * @returns {string}
+   */
+  getActiveBannerText() {
+    if (this.feedbackTimer > 0 && this.feedbackText) {
+      return this.feedbackText;
+    }
+    const hint = (this.level.tutorialHints || []).find(
+      (h) => this.player.x >= h.xMin && this.player.x < h.xMax
+    );
+    return hint ? hint.text : '';
+  }
+
+  /**
    * Draw the full layered 2D alpine tramway scene onto the HTML5 Canvas.
    */
   render() {
@@ -261,7 +449,6 @@ export class Game {
 
     ctx.clearRect(0, 0, width, height);
 
-    // 1. Sky, theme atmosphere (sunrise/storm/aurora), parallax mountains, valley fog
     this.renderer.renderBackdrop(ctx, {
       width,
       height,
@@ -271,7 +458,6 @@ export class Game {
       level
     });
 
-    // 2. World-space cliffs, stations, towers, decorations, prisms, sentries, gondola, player
     ctx.save();
     ctx.scale(viewScale, viewScale);
     ctx.translate(-this.cameraX, 0);
@@ -285,7 +471,13 @@ export class Game {
       crosswindForce: this.crosswindForce,
       level,
       getCableY,
-      getSentryPosition: (sentry) => this.#getSentryPosition(sentry)
+      getSentryPosition: (sentry) => this.#getSentryPosition(sentry),
+      prismStates: this.prismStates,
+      conveyorStates: this.conveyorStates,
+      movingPlatformStates: this.movingPlatformStates,
+      pickupStates: this.pickupStates,
+      exitGateUnlocked: this.exitGateUnlocked,
+      playerPos: { x: this.player.x, y: this.player.y }
     });
 
     this.gondola.draw(ctx, level);
@@ -296,7 +488,6 @@ export class Game {
 
     ctx.restore();
 
-    // 3. Foreground snow, crosswind ribbons, and depth mist
     this.renderer.renderWeatherAndDepth(ctx, {
       width,
       height,
@@ -317,6 +508,142 @@ export class Game {
     this.player.reset(this.level.spawn);
     this.gondola.reset(this.level.cableway, getCableY);
     this.cameraX = 0;
+    this.levelTime = 0;
+    this.score = 0;
+    this.bonusScore = 0;
+    this.maxProgressX = this.level.spawn.x;
+    this.feedbackText = '';
+    this.feedbackTimer = 0;
+
+    this.prismStates = (this.level.prisms || []).map((p) => {
+      const idx = p.initialAngleIndex ?? 0;
+      return {
+        ...p,
+        angleIndex: idx,
+        activationCount: 0,
+        aligned: idx === (p.alignedIndex ?? 0),
+        scoredAlignment: false,
+        pulseTimer: 0
+      };
+    });
+
+    this.conveyorStates = (this.level.conveyors || []).map((c) => ({ ...c }));
+
+    this.movingPlatformStates = (this.level.movingPlatforms || []).map((m) => ({
+      ...m,
+      x: m.xStart,
+      y: m.yStart,
+      left: m.xStart,
+      right: m.xStart + m.w,
+      top: m.yStart,
+      bottom: m.yStart + m.h,
+      dx: 0,
+      dy: 0
+    }));
+
+    this.pickupStates = (this.level.pickups || []).map((pk) => ({
+      ...pk,
+      collected: false
+    }));
+
+    this.exitGateUnlocked = this.#checkGateUnlocked();
+  }
+
+  #checkGateUnlocked() {
+    const required = this.prismStates.filter((p) => p.requiredForGate);
+    if (required.length === 0) return true;
+    return required.every((p) => p.aligned);
+  }
+
+  #checkExitGateEntered(reachedGoalPlatform) {
+    const gate = this.level.exitGate;
+    if (!gate) return reachedGoalPlatform;
+    if (!this.exitGateUnlocked) return false;
+
+    const pBox = this.player.getBounds();
+    return (
+      pBox.right > gate.x &&
+      pBox.left < gate.x + gate.w &&
+      pBox.bottom > gate.y &&
+      pBox.top < gate.y + gate.h
+    );
+  }
+
+  #checkPickups() {
+    const pBox = this.player.getBounds();
+    for (const pk of this.pickupStates) {
+      if (pk.collected) continue;
+      if (
+        pBox.right > pk.x - 16 &&
+        pBox.left < pk.x + 16 &&
+        pBox.bottom > pk.y - 16 &&
+        pBox.top < pk.y + 16
+      ) {
+        pk.collected = true;
+        this.bonusScore += 100;
+        this.sound.playPickup();
+        this.#setFeedback('+100 Ice Shard Collected');
+      }
+    }
+  }
+
+  #checkHazardCollisions() {
+    if (this.player.invulnTimer > 0) return;
+
+    const pBox = this.player.getBounds();
+
+    // Check spike obstacles
+    for (const obs of this.level.obstacles || []) {
+      if (obs.kind !== 'spikes') continue;
+      const hit =
+        pBox.right > obs.x + 4 &&
+        pBox.left < obs.x + obs.w - 4 &&
+        pBox.bottom > obs.y + 4 &&
+        pBox.top < obs.y + obs.h;
+      if (hit) {
+        this.sound.playHit();
+        const knockbackDir = this.player.x < obs.x + obs.w * 0.5 ? -1 : 1;
+        const alive = this.player.applyHit({ knockbackDir });
+        if (!alive) {
+          this.setState('gameover');
+        }
+        return;
+      }
+    }
+
+    // Safe corridor shields player from sentry detection & damage
+    if (this.player.inSafeCorridor) return;
+
+    for (const sentry of this.level.sentries || []) {
+      const sPos = this.#getSentryPosition(sentry);
+      if (!sPos) continue;
+
+      const hit =
+        pBox.right > sPos.x - sPos.halfW &&
+        pBox.left < sPos.x + sPos.halfW &&
+        pBox.bottom > sPos.y - sPos.halfH &&
+        pBox.top < sPos.y + sPos.halfH;
+
+      if (hit) {
+        this.sound.playHit();
+        const knockbackDir = this.player.x < sPos.x ? -1 : 1;
+        const alive = this.player.applyHit({ knockbackDir });
+        if (!alive) {
+          this.setState('gameover');
+        }
+        break;
+      }
+    }
+  }
+
+  #updateScore() {
+    const progressPoints = Math.max(0, Math.floor((this.maxProgressX - this.level.spawn.x) / 10) * 5);
+    this.score = progressPoints + this.bonusScore;
+  }
+
+  #setFeedback(msg) {
+    this.feedbackText = msg;
+    this.feedbackTimer = 2.6;
   }
 
   #getViewScale() {
@@ -359,39 +686,23 @@ export class Game {
     return { x, y, dir, halfW: 12, halfH: 12 };
   }
 
-  #checkSentryCollisions() {
-    if (this.player.invulnTimer > 0) return;
-
-    const pBox = this.player.getBounds();
-    for (const sentry of this.level.sentries) {
-      const sPos = this.#getSentryPosition(sentry);
-      if (!sPos) continue;
-
-      const hit =
-        pBox.right > sPos.x - sPos.halfW &&
-        pBox.left < sPos.x + sPos.halfW &&
-        pBox.bottom > sPos.y - sPos.halfH &&
-        pBox.top < sPos.y + sPos.halfH;
-
-      if (hit) {
-        const knockbackDir = this.player.x < sPos.x ? -1 : 1;
-        const alive = this.player.applyHit({ knockbackDir });
-        if (!alive) {
-          this.setState('gameover');
-        }
-        break;
-      }
-    }
-  }
-
   #emitHud() {
+    const alignedPrisms = this.prismStates.filter((p) => p.aligned && p.requiredForGate).length;
+    const totalPrisms = this.prismStates.filter((p) => p.requiredForGate).length;
+
     this.callbacks.onHudChange?.({
       levelId: this.level.id,
       levelName: this.level.name,
       lives: this.player.lives,
       maxLives: this.player.maxLives,
+      score: this.score,
       periscopeActive: this.player.periscopeActive,
-      windStrength: this.windAccel
+      inSafeCorridor: this.player.inSafeCorridor,
+      alignedPrisms,
+      totalPrisms,
+      exitGateUnlocked: this.exitGateUnlocked,
+      windStrength: this.windAccel,
+      bannerText: this.getActiveBannerText()
     });
   }
 
@@ -401,7 +712,7 @@ export class Game {
     ctx.font = '600 12px "Segoe UI", system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.fillText(
-      `LEVEL ${level.code}: ${level.name.toUpperCase()}  •  A/D OR ARROWS TO MOVE  •  SPACE/W/UP TO JUMP  •  E TO TOGGLE PERISCOPE`,
+      `LEVEL ${level.code}: ${level.name.toUpperCase()}  •  A/D OR ARROWS TO MOVE  •  SPACE/W/UP TO JUMP  •  E TO ACTIVATE PRISM / PERISCOPE`,
       width * 0.5,
       height - 16
     );
