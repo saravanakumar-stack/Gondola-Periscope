@@ -82,8 +82,10 @@ function bootstrap() {
   const hudWind = document.getElementById('hud-wind');
   const hudBanner = document.getElementById('hud-banner');
   const hudPeriscope = document.getElementById('hud-periscope');
+  const hudPause = document.getElementById('hud-pause');
   const hudRestart = document.getElementById('hud-restart');
   const hudMute = document.getElementById('hud-mute');
+  const hudMusic = document.getElementById('hud-music');
   const menuButton = document.getElementById('menu-button');
 
   const touchControls = document.getElementById('touch-controls');
@@ -91,6 +93,11 @@ function bootstrap() {
   const touchRight = document.getElementById('touch-right');
   const touchJump = document.getElementById('touch-jump');
   const touchPeriscope = document.getElementById('touch-periscope');
+
+  const pauseOverlay = document.getElementById('pause-overlay');
+  const pauseResumeBtn = document.getElementById('pause-resume-btn');
+  const pauseRestartBtn = document.getElementById('pause-restart-btn');
+  const pauseMenuBtn = document.getElementById('pause-menu-btn');
 
   const statusOverlay = document.getElementById('status-overlay');
   const statusEyebrow = document.getElementById('status-eyebrow');
@@ -145,12 +152,26 @@ function bootstrap() {
     mainMenu.classList.toggle('is-active', mode === 'menu');
     mainMenu.setAttribute('aria-hidden', String(mode !== 'menu'));
 
-    const showHud = mode === 'playing' || mode === 'gameover' || mode === 'levelcomplete';
+    const showHud = mode === 'playing' || mode === 'paused' || mode === 'gameover' || mode === 'levelcomplete';
     hudOverlay.classList.toggle('is-active', showHud);
     hudOverlay.setAttribute('aria-hidden', String(!showHud));
 
     touchControls.classList.toggle('is-active', mode === 'playing');
     touchControls.setAttribute('aria-hidden', String(mode !== 'playing'));
+
+    if (hudPause) {
+      hudPause.classList.toggle('is-active', mode === 'paused');
+      hudPause.setAttribute('aria-pressed', String(mode === 'paused'));
+      hudPause.textContent = mode === 'paused' ? 'Resume (P)' : 'Pause (P)';
+    }
+
+    if (pauseOverlay) {
+      pauseOverlay.classList.toggle('is-active', mode === 'paused');
+      pauseOverlay.setAttribute('aria-hidden', String(mode !== 'paused'));
+      if (mode === 'paused') {
+        pauseResumeBtn?.focus();
+      }
+    }
 
     if (mode !== 'playing') {
       hudBanner.classList.remove('is-active');
@@ -160,6 +181,9 @@ function bootstrap() {
     const showStatus = mode === 'gameover' || mode === 'levelcomplete';
     statusOverlay.classList.toggle('is-active', showStatus);
     statusOverlay.setAttribute('aria-hidden', String(!showStatus));
+    if (showStatus) {
+      statusPrimaryBtn?.focus();
+    }
 
     if (mode === 'gameover') {
       const level = getLevelById(selectedLevelId);
@@ -210,6 +234,7 @@ function bootstrap() {
       hudCorridor.classList.toggle('is-active', Boolean(hud.inSafeCorridor));
       hudCorridor.setAttribute('aria-hidden', String(!hud.inSafeCorridor));
       hudPeriscope.classList.toggle('is-active', hud.periscopeActive);
+      hudPeriscope.setAttribute('aria-pressed', String(Boolean(hud.periscopeActive)));
     }
   });
 
@@ -287,21 +312,37 @@ function bootstrap() {
     game.setState('playing');
   });
 
-  // HUD controls
+  // HUD controls (blur buttons after click so Space key remains dedicated to jumping)
   hudPeriscope.addEventListener('click', () => {
     if (game.state === 'playing') {
       game.handleKey('KeyE', true);
     }
+    hudPeriscope.blur();
+  });
+
+  hudPause?.addEventListener('click', () => {
+    game.togglePause();
+    hudPause.blur();
   });
 
   hudRestart.addEventListener('click', () => {
     syncLevelUI(selectedLevelId);
     game.setState('playing');
+    hudRestart.blur();
   });
 
   hudMute.addEventListener('click', () => {
-    const muted = game.sound.toggleMute();
-    hudMute.textContent = muted ? 'Sound: Off' : 'Sound: On';
+    const muted = game.sound.toggleSfxMute();
+    hudMute.textContent = muted ? 'SFX: Off' : 'SFX: On';
+    hudMute.setAttribute('aria-pressed', String(muted));
+    hudMute.blur();
+  });
+
+  hudMusic?.addEventListener('click', () => {
+    const muted = game.sound.toggleMusicMute();
+    hudMusic.textContent = muted ? 'Music: Off' : 'Music: On';
+    hudMusic.setAttribute('aria-pressed', String(muted));
+    hudMusic.blur();
   });
 
   const returnToMenu = () => {
@@ -309,8 +350,18 @@ function bootstrap() {
     game.setState('menu');
   };
 
-  menuButton.addEventListener('click', returnToMenu);
+  menuButton.addEventListener('click', () => {
+    menuButton.blur();
+    returnToMenu();
+  });
   statusMenuBtn.addEventListener('click', returnToMenu);
+
+  pauseResumeBtn?.addEventListener('click', () => game.resume());
+  pauseRestartBtn?.addEventListener('click', () => {
+    syncLevelUI(selectedLevelId);
+    game.setState('playing');
+  });
+  pauseMenuBtn?.addEventListener('click', returnToMenu);
 
   statusReplayBtn.addEventListener('click', () => {
     syncLevelUI(selectedLevelId);
@@ -328,10 +379,12 @@ function bootstrap() {
   });
 
   window.addEventListener('resize', () => game.resize());
+  window.addEventListener('blur', () => game.resetInput());
 
   window.addEventListener('keydown', (event) => {
-    if (event.code === 'Escape' && game.state === 'playing') {
-      returnToMenu();
+    if ((event.code === 'Escape' || event.code === 'KeyP') && (game.state === 'playing' || game.state === 'paused')) {
+      event.preventDefault();
+      game.togglePause();
       return;
     }
 
@@ -350,11 +403,13 @@ function bootstrap() {
   const bindHoldControl = (button, keyCode) => {
     const release = (e) => {
       e.preventDefault();
+      button.classList.remove('is-pressed');
       game.handleKey(keyCode, false);
     };
 
     button.addEventListener('pointerdown', (e) => {
       e.preventDefault();
+      button.classList.add('is-pressed');
       game.handleKey(keyCode, true);
     });
     button.addEventListener('pointerup', release);

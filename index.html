@@ -88,7 +88,7 @@
         </div>
 
         <p class="menu-hint">
-          Controls: A / D or Arrow Keys to move &bull; Space / W / Up to jump &bull; E to activate Prisms &amp; Periscope
+          Controls: A / D or Arrows to move &bull; Space / W / Up to jump &bull; E for Prisms &bull; P / Esc to pause
         </p>
       </div>
     </section>
@@ -118,14 +118,20 @@
         </div>
       </div>
       <div class="hud-controls">
-        <button id="hud-periscope" type="button" class="hud-btn" title="Activate prism or toggle periscope (E)">
+        <button id="hud-periscope" type="button" class="hud-btn" title="Activate prism or toggle periscope (E)" aria-pressed="false">
           Activate (E)
+        </button>
+        <button id="hud-pause" type="button" class="hud-btn" title="Pause or resume game (P / Esc)" aria-pressed="false">
+          Pause (P)
         </button>
         <button id="hud-restart" type="button" class="hud-btn" title="Restart current level">
           Restart
         </button>
-        <button id="hud-mute" type="button" class="hud-btn hud-btn--ghost" title="Toggle sound effects">
-          Sound: On
+        <button id="hud-mute" type="button" class="hud-btn hud-btn--ghost" title="Toggle sound effects" aria-pressed="false">
+          SFX: On
+        </button>
+        <button id="hud-music" type="button" class="hud-btn hud-btn--ghost" title="Toggle background music" aria-pressed="false">
+          Music: On
         </button>
         <button id="menu-button" type="button" class="hud-btn hud-btn--ghost">
           Menu
@@ -148,8 +154,30 @@
       </div>
     </div>
 
+    <!-- Pause Modal -->
+    <section id="pause-overlay" class="overlay overlay--status" role="dialog" aria-modal="true" aria-labelledby="pause-title" aria-hidden="true">
+      <div class="status-card">
+        <p class="eyebrow">TRAMWAY HELD</p>
+        <h2 id="pause-title" class="status-title">Game Paused</h2>
+        <p class="status-message">
+          Take a breather on the cableway. Your position, score, and prism progress are preserved.
+        </p>
+        <div class="status-actions">
+          <button id="pause-resume-btn" type="button" class="btn-play btn-play--compact">
+            <span class="btn-play__label">Resume</span>
+          </button>
+          <button id="pause-restart-btn" type="button" class="hud-btn">
+            Restart Level
+          </button>
+          <button id="pause-menu-btn" type="button" class="hud-btn hud-btn--ghost">
+            Main Menu
+          </button>
+        </div>
+      </div>
+    </section>
+
     <!-- Respawn Exhausted / Level Complete / Final Victory Modal -->
-    <section id="status-overlay" class="overlay overlay--status" aria-hidden="true">
+    <section id="status-overlay" class="overlay overlay--status" role="dialog" aria-modal="true" aria-labelledby="status-title" aria-hidden="true">
       <div class="status-card">
         <p id="status-eyebrow" class="eyebrow">CABLEWAY STATUS</p>
         <h2 id="status-title" class="status-title">Station Reached</h2>

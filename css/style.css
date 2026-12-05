@@ -403,14 +403,20 @@ body {
   gap: 0.55rem;
 }
 
+button:focus-visible {
+  outline: 2px solid var(--accent-aqua);
+  outline-offset: 2px;
+}
+
 .hud-chip {
   display: inline-flex;
   align-items: center;
   gap: 0.55rem;
   padding: 0.55rem 1rem;
   border-radius: 999px;
-  background: rgba(7, 20, 35, 0.78);
-  border: 1px solid var(--border-glass);
+  background: rgba(6, 18, 32, 0.88);
+  border: 1px solid rgba(114, 229, 245, 0.34);
+  box-shadow: 0 6px 18px rgba(2, 8, 16, 0.35);
   backdrop-filter: blur(10px);
   font-size: 0.86rem;
   font-weight: 600;
@@ -556,9 +562,11 @@ body {
   transition: transform 0.12s ease, background 0.15s ease;
 }
 
-.touch-btn:active {
+.touch-btn:active,
+.touch-btn.is-pressed {
   transform: scale(0.94);
-  background: rgba(28, 72, 108, 0.9);
+  background: rgba(28, 72, 108, 0.92);
+  border-color: var(--accent-aqua);
 }
 
 .touch-btn--jump {
@@ -637,14 +645,16 @@ body {
 .hud-controls {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   gap: 0.5rem;
 }
 
 .hud-btn {
   padding: 0.52rem 0.95rem;
   border-radius: 999px;
-  border: 1px solid rgba(76, 224, 245, 0.35);
-  background: rgba(12, 34, 56, 0.8);
+  border: 1px solid rgba(76, 224, 245, 0.42);
+  background: rgba(9, 27, 45, 0.88);
   color: var(--text-primary);
   font-size: 0.82rem;
   font-weight: 600;
