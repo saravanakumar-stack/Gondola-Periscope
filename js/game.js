@@ -529,17 +529,22 @@ export class Game {
 
     this.conveyorStates = (this.level.conveyors || []).map((c) => ({ ...c }));
 
-    this.movingPlatformStates = (this.level.movingPlatforms || []).map((m) => ({
-      ...m,
-      x: m.xStart,
-      y: m.yStart,
-      left: m.xStart,
-      right: m.xStart + m.w,
-      top: m.yStart,
-      bottom: m.yStart + m.h,
-      dx: 0,
-      dy: 0
-    }));
+    this.movingPlatformStates = (this.level.movingPlatforms || []).map((m) => {
+      const t = 0.5 + 0.5 * Math.sin(m.phase || 0);
+      const x = m.xStart + (m.xEnd - m.xStart) * t;
+      const y = m.yStart + (m.yEnd - m.yStart) * t;
+      return {
+        ...m,
+        x,
+        y,
+        left: x,
+        right: x + m.w,
+        top: y,
+        bottom: y + m.h,
+        dx: 0,
+        dy: 0
+      };
+    });
 
     this.pickupStates = (this.level.pickups || []).map((pk) => ({
       ...pk,
