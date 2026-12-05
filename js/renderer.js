@@ -47,6 +47,26 @@ export class Renderer {
   }
 
   /**
+   * Render world-space alpine cliffs, stations, cable towers with rotating pulleys,
+   * environmental decorations, rotating prisms, and articulated patrolling sentries.
+   * Performs horizontal viewport culling for smooth performance.
+   * @param {CanvasRenderingContext2D} ctx
+   * @param {{ cameraX: number, viewWorldWidth: number, elapsed: number, crosswindForce: number, level: object, getCableY: (x: number) => number, getSentryPosition: (s: object) => object | null }} state
+   */
+  renderWorldStructures(ctx, state) {
+    const { cameraX, viewWorldWidth, elapsed, crosswindForce, level, getCableY, getSentryPosition } = state;
+    const minX = cameraX - 240;
+    const maxX = cameraX + viewWorldWidth + 240;
+
+    this.#drawPlatformsAndCliffs(ctx, level, elapsed, crosswindForce, minX, maxX);
+    this.#drawStations(ctx, level, elapsed, crosswindForce, minX, maxX);
+    this.#drawDecorations(ctx, level, elapsed, crosswindForce, minX, maxX);
+    this.#drawRotatingPrisms(ctx, level, elapsed, minX, maxX);
+    this.#drawPatrollingSentries(ctx, level, elapsed, getSentryPosition, minX, maxX);
+    this.#drawCableTowersAndCables(ctx, level, elapsed, getCableY);
+  }
+
+  /**
    * Render wind streaks, snow particles, and atmospheric depth mist.
    * @param {CanvasRenderingContext2D} ctx
    * @param {{ width: number, height: number, elapsed: number, crosswindForce: number, level: object, snowflakes: Array, windStreaks: Array }} state
@@ -358,6 +378,565 @@ export class Renderer {
       ctx.ellipse(fx, fy, width * band.w, height * band.h, 0, 0, Math.PI * 2);
       ctx.fill();
     }
+    ctx.restore();
+  }
+
+  #drawPlatformsAndCliffs(ctx, level, elapsed, crosswindForce, minX, maxX) {
+    ctx.save();
+    for (const p of level.platforms) {
+      if (p.x + p.w < minX || p.x > maxX) continue;
+
+      // Faceted rocky cliff pillar descending into the canyon
+      const cliffMidX = p.x + p.w * 0.44;
+      ctx.fillStyle = level.rockDark;
+      ctx.beginPath();
+      ctx.moveTo(p.x + 12, p.y + p.h);
+      ctx.lineTo(p.x + p.w - 12, p.y + p.h);
+      ctx.lineTo(p.x + p.w + 8, WORLD_HEIGHT + 40);
+      ctx.lineTo(p.x - 8, WORLD_HEIGHT + 40);
+      ctx.closePath();
+      ctx.fill();
+
+      // Sun/aurora-lit left rock facet
+      ctx.fillStyle = level.rockLight;
+      ctx.beginPath();
+      ctx.moveTo(p.x + 12, p.y + p.h);
+      ctx.lineTo(cliffMidX, p.y + p.h);
+      ctx.lineTo(cliffMidX - 18, WORLD_HEIGHT + 40);
+      ctx.lineTo(p.x - 8, WORLD_HEIGHT + 40);
+      ctx.closePath();
+      ctx.fill();
+
+      // Subtle hanging icicles beneath ledge overhang
+      ctx.fillStyle = level.snowShadow;
+      for (let ix = p.x + 18; ix < p.x + p.w - 16; ix += 34) {
+        const icicleLen = 10 + ((ix * 13) % 14);
+        ctx.beginPath();
+        ctx.moveTo(ix - 4, p.y + p.h);
+        ctx.lineTo(ix + 4, p.y + p.h);
+        ctx.lineTo(ix, p.y + p.h + icicleLen);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      // Platform timber/steel structural deck
+      ctx.fillStyle = level.platformColor;
+      ctx.strokeStyle = p.kind === 'goal' ? level.accentColor : 'rgba(148, 222, 250, 0.42)';
+      ctx.lineWidth = p.kind === 'goal' ? 2.4 : 1.6;
+      ctx.beginPath();
+      ctx.roundRect(p.x, p.y, p.w, p.h, 6);
+      ctx.fill();
+      ctx.stroke();
+
+      // Sculpted snowdrift cap with underside shadow
+      ctx.fillStyle = level.snowShadow;
+      ctx.beginPath();
+      ctx.roundRect(p.x - 2, p.y - 2, p.w + 4, 8, 4);
+      ctx.fill();
+
+      ctx.fillStyle = level.snowTint;
+      ctx.beginPath();
+      ctx.roundRect(p.x - 2, p.y - 5, p.w + 4, 7, 4);
+      ctx.fill();
+
+      // Wind-rippled checkpoint / goal beacon flag
+      if (p.checkpoint || p.kind === 'goal') {
+        const flagX = p.kind === 'goal' ? p.x + p.w - 48 : p.x + p.w * 0.5;
+        const flutter = Math.sin(elapsed * 5.2) * (3 + Math.abs(crosswindForce) * 1.8);
+
+        ctx.strokeStyle = '#d8eefc';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(flagX, p.y - 4);
+        ctx.lineTo(flagX, p.y - 54);
+        ctx.stroke();
+
+        ctx.fillStyle = p.kind === 'goal' ? level.accentColor : level.glowColor;
+        ctx.beginPath();
+        ctx.moveTo(flagX, p.y - 54);
+        ctx.quadraticCurveTo(flagX + 16, p.y - 49 + flutter, flagX + 32, p.y - 43 + flutter * 0.6);
+        ctx.lineTo(flagX, p.y - 32);
+        ctx.closePath();
+        ctx.fill();
+      }
+    }
+    ctx.restore();
+  }
+
+  #drawStations(ctx, level, elapsed, crosswindForce, minX, maxX) {
+    ctx.save();
+    for (const p of level.platforms) {
+      if (p.kind !== 'station' && p.kind !== 'goal') continue;
+      if (p.x + p.w < minX || p.x > maxX) continue;
+
+      const isGoal = p.kind === 'goal';
+      const stX = isGoal ? p.x + p.w * 0.52 : p.x + 28;
+      const stW = 148;
+      const stH = 88;
+      const baseY = p.y - 4;
+
+      // Station timber-and-steel shelter body
+      ctx.fillStyle = '#182c42';
+      ctx.strokeStyle = 'rgba(176, 224, 248, 0.35)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(stX, baseY - stH, stW, stH, [6, 6, 2, 2]);
+      ctx.fill();
+      ctx.stroke();
+
+      // Warm lit arched station windows
+      for (const wx of [stX + 22, stX + 94]) {
+        const winGlow = ctx.createRadialGradient(wx + 16, baseY - 46, 2, wx + 16, baseY - 46, 32);
+        winGlow.addColorStop(0, 'rgba(255, 226, 150, 0.85)');
+        winGlow.addColorStop(1, 'rgba(255, 200, 110, 0)');
+        ctx.fillStyle = winGlow;
+        ctx.beginPath();
+        ctx.arc(wx + 16, baseY - 46, 32, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = '#ffe299';
+        ctx.beginPath();
+        ctx.roundRect(wx, baseY - 62, 32, 34, [14, 14, 3, 3]);
+        ctx.fill();
+      }
+
+      // Station arched boarding doorway
+      ctx.fillStyle = '#0c1826';
+      ctx.beginPath();
+      ctx.roundRect(stX + 60, baseY - 50, 28, 50, [14, 14, 0, 0]);
+      ctx.fill();
+
+      // Sloped alpine A-frame roof with heavy snow blanket
+      ctx.fillStyle = '#223d59';
+      ctx.beginPath();
+      ctx.moveTo(stX - 14, baseY - stH + 4);
+      ctx.lineTo(stX + stW * 0.5, baseY - stH - 36);
+      ctx.lineTo(stX + stW + 14, baseY - stH + 4);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.fillStyle = level.snowTint;
+      ctx.beginPath();
+      ctx.moveTo(stX - 18, baseY - stH + 4);
+      ctx.lineTo(stX + stW * 0.5, baseY - stH - 42);
+      ctx.lineTo(stX + stW + 18, baseY - stH + 4);
+      ctx.lineTo(stX + stW + 8, baseY - stH + 9);
+      ctx.lineTo(stX + stW * 0.5, baseY - stH - 31);
+      ctx.lineTo(stX - 8, baseY - stH + 9);
+      ctx.closePath();
+      ctx.fill();
+
+      // Rotating bullwheel pulley mounted on roof gable
+      const wheelX = stX + stW * 0.5;
+      const wheelY = baseY - stH - 14;
+      ctx.save();
+      ctx.translate(wheelX, wheelY);
+      ctx.rotate(elapsed * 1.8);
+      ctx.strokeStyle = level.accentColor;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(0, 0, 12, 0, Math.PI * 2);
+      ctx.moveTo(-12, 0);
+      ctx.lineTo(12, 0);
+      ctx.moveTo(0, -12);
+      ctx.lineTo(0, 12);
+      ctx.stroke();
+      ctx.restore();
+
+      // Swaying hanging station lantern
+      const sway = Math.sin(elapsed * 2.4) * (0.08 + Math.abs(crosswindForce) * 0.04);
+      ctx.save();
+      ctx.translate(stX + stW + 8, baseY - stH + 6);
+      ctx.rotate(sway);
+      ctx.strokeStyle = '#9ec3dc';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(0, 14);
+      ctx.stroke();
+
+      ctx.fillStyle = level.accentColor;
+      ctx.shadowColor = level.accentColor;
+      ctx.shadowBlur = 12;
+      ctx.beginPath();
+      ctx.arc(0, 17, 4.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.shadowBlur = 0;
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+
+  #drawDecorations(ctx, level, elapsed, crosswindForce, minX, maxX) {
+    if (!level.decorations) return;
+    ctx.save();
+
+    for (const d of level.decorations) {
+      if (d.x < minX || d.x > maxX) continue;
+      const baseY = d.y - 4;
+
+      if (d.type === 'pine') {
+        const s = d.scale || 1;
+        const sway = Math.sin(elapsed * 1.8 + d.x * 0.01) * (1.8 + Math.abs(crosswindForce) * 1.2);
+        ctx.save();
+        ctx.translate(d.x, baseY);
+        ctx.scale(s, s);
+
+        // Trunk
+        ctx.fillStyle = '#2b1e1a';
+        ctx.fillRect(-4, -14, 8, 14);
+
+        // Layered snow-dusted pine boughs
+        for (let tier = 0; tier < 3; tier++) {
+          const yTop = -64 + tier * 16;
+          const yBot = -32 + tier * 16;
+          const halfW = 14 + tier * 6;
+          const tipOffset = sway * (1 - tier * 0.25);
+
+          ctx.fillStyle = '#11333b';
+          ctx.beginPath();
+          ctx.moveTo(tipOffset, yTop);
+          ctx.lineTo(halfW, yBot);
+          ctx.lineTo(-halfW, yBot);
+          ctx.closePath();
+          ctx.fill();
+
+          ctx.fillStyle = level.snowTint;
+          ctx.beginPath();
+          ctx.moveTo(tipOffset, yTop);
+          ctx.lineTo(halfW * 0.56, yTop + 12);
+          ctx.lineTo(tipOffset, yTop + 8);
+          ctx.lineTo(-halfW * 0.56, yTop + 12);
+          ctx.closePath();
+          ctx.fill();
+        }
+        ctx.restore();
+      } else if (d.type === 'lantern') {
+        const sway = Math.sin(elapsed * 2.6 + d.x) * (0.07 + Math.abs(crosswindForce) * 0.04);
+        ctx.strokeStyle = '#7ea3bf';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(d.x, baseY);
+        ctx.lineTo(d.x, baseY - 38);
+        ctx.lineTo(d.x + 12, baseY - 38);
+        ctx.stroke();
+
+        ctx.save();
+        ctx.translate(d.x + 12, baseY - 38);
+        ctx.rotate(sway);
+        const lGlow = ctx.createRadialGradient(0, 10, 2, 0, 10, 24);
+        lGlow.addColorStop(0, 'rgba(255, 224, 140, 0.85)');
+        lGlow.addColorStop(1, 'rgba(255, 200, 100, 0)');
+        ctx.fillStyle = lGlow;
+        ctx.beginPath();
+        ctx.arc(0, 10, 24, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = level.accentColor;
+        ctx.beginPath();
+        ctx.roundRect(-4, 5, 8, 10, 3);
+        ctx.fill();
+        ctx.restore();
+      } else if (d.type === 'sign') {
+        ctx.fillStyle = '#5c4332';
+        ctx.fillRect(d.x - 2, baseY - 26, 4, 26);
+        ctx.fillStyle = '#87644b';
+        ctx.beginPath();
+        ctx.moveTo(d.x - 10, baseY - 24);
+        ctx.lineTo(d.x + 12, baseY - 24);
+        ctx.lineTo(d.x + 18, baseY - 19);
+        ctx.lineTo(d.x + 12, baseY - 14);
+        ctx.lineTo(d.x - 10, baseY - 14);
+        ctx.closePath();
+        ctx.fill();
+      } else if (d.type === 'crystal') {
+        const s = d.scale || 1;
+        const pulse = 0.65 + 0.35 * Math.sin(elapsed * 2.3 + d.x);
+        ctx.save();
+        ctx.translate(d.x, baseY);
+        ctx.scale(s, s);
+
+        const cGlow = ctx.createRadialGradient(0, -18, 2, 0, -18, 30);
+        cGlow.addColorStop(0, `rgba(114, 240, 255, ${(0.45 * pulse).toFixed(2)})`);
+        cGlow.addColorStop(1, 'rgba(114, 240, 255, 0)');
+        ctx.fillStyle = cGlow;
+        ctx.beginPath();
+        ctx.arc(0, -18, 30, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = '#5ad4f5';
+        ctx.beginPath();
+        ctx.moveTo(0, -36);
+        ctx.lineTo(10, -14);
+        ctx.lineTo(6, 0);
+        ctx.lineTo(-6, 0);
+        ctx.lineTo(-10, -14);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.fillStyle = '#c4f8ff';
+        ctx.beginPath();
+        ctx.moveTo(0, -36);
+        ctx.lineTo(0, 0);
+        ctx.lineTo(-6, 0);
+        ctx.lineTo(-10, -14);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+
+    ctx.restore();
+  }
+
+  #drawRotatingPrisms(ctx, level, elapsed, minX, maxX) {
+    ctx.save();
+    for (const anchor of level.prisms) {
+      if (anchor.x < minX || anchor.x > maxX) continue;
+      const angle = elapsed * level.prismSpeed + anchor.phase;
+      const bob = Math.sin(elapsed * 2.2 + anchor.phase) * 3;
+
+      // Ornate stone-and-brass optical pedestal
+      ctx.fillStyle = '#1f364d';
+      ctx.beginPath();
+      ctx.roundRect(anchor.x - 10, anchor.y + 18, 20, 14, 3);
+      ctx.fill();
+      ctx.strokeStyle = '#b4d6eb';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(anchor.x, anchor.y + 18);
+      ctx.lineTo(anchor.x, anchor.y + 8);
+      ctx.stroke();
+
+      ctx.save();
+      ctx.translate(anchor.x, anchor.y + bob);
+
+      // Dual opposing refracted volumetric prism beams
+      ctx.save();
+      ctx.rotate(angle);
+      for (const dir of [1, -1]) {
+        const beamGrad = ctx.createLinearGradient(0, 0, dir * 155, 0);
+        beamGrad.addColorStop(0, 'rgba(110, 240, 255, 0.36)');
+        beamGrad.addColorStop(1, 'rgba(110, 240, 255, 0)');
+        ctx.fillStyle = beamGrad;
+        ctx.beginPath();
+        ctx.moveTo(dir * 6, -3);
+        ctx.lineTo(dir * 155, -24);
+        ctx.lineTo(dir * 155, 24);
+        ctx.lineTo(dir * 6, 3);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      // 2D faceted rotating crystal prism
+      const facetShift = Math.cos(angle * 2) * 5;
+      ctx.fillStyle = level.glowColor;
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(0, -16);
+      ctx.lineTo(12, 0);
+      ctx.lineTo(0, 16);
+      ctx.lineTo(-12, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.48)';
+      ctx.beginPath();
+      ctx.moveTo(0, -16);
+      ctx.lineTo(facetShift, 0);
+      ctx.lineTo(0, 16);
+      ctx.lineTo(-12, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+
+      // Orbiting light motes around the prism
+      for (let m = 0; m < 2; m++) {
+        const orbAngle = elapsed * 2.6 + anchor.phase + m * Math.PI;
+        ctx.fillStyle = level.accentColor;
+        ctx.beginPath();
+        ctx.arc(Math.cos(orbAngle) * 19, Math.sin(orbAngle) * 9, 2.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+
+  #drawPatrollingSentries(ctx, level, elapsed, getSentryPosition, minX, maxX) {
+    ctx.save();
+    for (const sentry of level.sentries) {
+      const pos = getSentryPosition(sentry);
+      if (!pos || pos.x < minX || pos.x > maxX) continue;
+
+      const hoverBob = Math.sin(elapsed * 6 + sentry.phase) * 1.4;
+      const sy = pos.y + hoverBob;
+
+      // Sweeping optical detection cone
+      const scanGrad = ctx.createLinearGradient(pos.x, sy, pos.x + pos.dir * 86, sy);
+      scanGrad.addColorStop(0, 'rgba(255, 126, 103, 0.36)');
+      scanGrad.addColorStop(1, 'rgba(255, 126, 103, 0)');
+      ctx.fillStyle = scanGrad;
+      ctx.beginPath();
+      ctx.moveTo(pos.x, sy - 4);
+      ctx.lineTo(pos.x + pos.dir * 86, sy - 18);
+      ctx.lineTo(pos.x + pos.dir * 86, sy + 14);
+      ctx.lineTo(pos.x, sy + 4);
+      ctx.closePath();
+      ctx.fill();
+
+      // Rotating top radar antenna
+      const antennaSweep = Math.sin(elapsed * 4.5 + sentry.phase) * 4;
+      ctx.strokeStyle = '#9ec3dc';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(pos.x, sy - 10);
+      ctx.lineTo(pos.x, sy - 18);
+      ctx.moveTo(pos.x - 5 + antennaSweep, sy - 18);
+      ctx.lineTo(pos.x + 5 + antennaSweep, sy - 18);
+      ctx.stroke();
+
+      // Armored automaton chassis
+      const bodyGrad = ctx.createLinearGradient(pos.x, sy - 12, pos.x, sy + 9);
+      bodyGrad.addColorStop(0, '#2a4966');
+      bodyGrad.addColorStop(1, '#122438');
+      ctx.fillStyle = bodyGrad;
+      ctx.strokeStyle = '#a5cce6';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.roundRect(pos.x - 13, sy - 11, 26, 19, 7);
+      ctx.fill();
+      ctx.stroke();
+
+      // Glowing sentry visor eye
+      ctx.fillStyle = level.sentryColor;
+      ctx.shadowColor = level.sentryColor;
+      ctx.shadowBlur = 10;
+      ctx.beginPath();
+      ctx.arc(pos.x + pos.dir * 6, sy - 2, 3.6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.shadowBlur = 0;
+
+      // Rolling tread assembly with spinning bogie wheels
+      ctx.fillStyle = '#09131e';
+      ctx.beginPath();
+      ctx.roundRect(pos.x - 14, pos.y + 6, 28, 7, 3.5);
+      ctx.fill();
+
+      ctx.fillStyle = '#7599b5';
+      for (const wx of [-8, 0, 8]) {
+        ctx.beginPath();
+        ctx.arc(pos.x + wx, pos.y + 9.5, 2.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    ctx.restore();
+  }
+
+  #drawCableTowersAndCables(ctx, level, elapsed, getCableY) {
+    const { xStart, xEnd, travelSpeed } = level.cableway;
+    ctx.save();
+
+    for (const pylonX of [xStart, xEnd]) {
+      const topY = getCableY(pylonX) - 12;
+      const baseY = WORLD_HEIGHT;
+      const heightSpan = baseY - topY;
+
+      // Concrete snow-capped footing
+      ctx.fillStyle = '#192a3d';
+      ctx.beginPath();
+      ctx.roundRect(pylonX - 24, baseY - 24, 48, 28, 4);
+      ctx.fill();
+
+      // Tapered steel lattice legs
+      ctx.strokeStyle = '#89aec9';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(pylonX - 20, baseY - 22);
+      ctx.lineTo(pylonX - 5, topY);
+      ctx.moveTo(pylonX + 20, baseY - 22);
+      ctx.lineTo(pylonX + 5, topY);
+      ctx.stroke();
+
+      // X-braced cross-struts along tower height
+      ctx.lineWidth = 1.8;
+      ctx.strokeStyle = 'rgba(137, 174, 201, 0.7)';
+      const segments = 5;
+      for (let s = 0; s < segments; s++) {
+        const t1 = s / segments;
+        const t2 = (s + 1) / segments;
+        const y1 = topY + heightSpan * t1;
+        const y2 = topY + heightSpan * t2;
+        const w1 = 5 + t1 * 15;
+        const w2 = 5 + t2 * 15;
+        ctx.beginPath();
+        ctx.moveTo(pylonX - w1, y1);
+        ctx.lineTo(pylonX + w2, y2);
+        ctx.moveTo(pylonX + w1, y1);
+        ctx.lineTo(pylonX - w2, y2);
+        ctx.stroke();
+      }
+
+      // Crossbar saddle & maintenance catwalk
+      ctx.fillStyle = '#324e68';
+      ctx.beginPath();
+      ctx.roundRect(pylonX - 22, topY + 6, 44, 6, 2);
+      ctx.fill();
+
+      // Rotating cable sheave pulleys at tower saddle
+      for (const sx of [-12, 12]) {
+        ctx.save();
+        ctx.translate(pylonX + sx, topY + 2);
+        ctx.rotate(elapsed * (travelSpeed * 0.03));
+        ctx.fillStyle = '#25415c';
+        ctx.strokeStyle = '#cde8f8';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(0, 0, 6.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(-5, 0);
+        ctx.lineTo(5, 0);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Pulsing aviation warning beacon
+      const beaconPulse = 0.55 + 0.45 * Math.sin(elapsed * 3.8);
+      ctx.fillStyle = level.accentColor;
+      ctx.globalAlpha = beaconPulse;
+      ctx.beginPath();
+      ctx.arc(pylonX, topY - 9, 4.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+    }
+
+    // Upper haul cable
+    ctx.strokeStyle = 'rgba(176, 224, 248, 0.5)';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    for (let x = xStart; x <= xEnd; x += 16) {
+      const y = getCableY(x) - 12;
+      if (x === xStart) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+
+    // Main load-bearing aerial gondola cableway
+    ctx.strokeStyle = '#d6eefc';
+    ctx.lineWidth = 3.2;
+    ctx.beginPath();
+    for (let x = xStart; x <= xEnd; x += 12) {
+      const y = getCableY(x);
+      if (x === xStart) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+
     ctx.restore();
   }
 
