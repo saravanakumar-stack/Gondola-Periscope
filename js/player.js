@@ -244,6 +244,10 @@ export class Player {
 
     this.grounded = false;
     this.ridingGondola = false;
+    this.ridingMovingId = null;
+    this.activeConveyor = null;
+    this.inSafeCorridor = false;
+    this.lastCheckpointId = null;
     this.coyoteTimer = 0;
     this.jumpBufferTimer = 0;
 
@@ -286,6 +290,10 @@ export class Player {
     this.facing = 1;
     this.grounded = false;
     this.ridingGondola = false;
+    this.ridingMovingId = null;
+    this.activeConveyor = null;
+    this.inSafeCorridor = false;
+    this.lastCheckpointId = null;
     this.coyoteTimer = 0;
     this.jumpBufferTimer = 0;
     this.lives = this.maxLives;
@@ -340,16 +348,18 @@ export class Player {
   }
 
   /**
-   * Apply physics integration, wind force, jump logic, and platform/gondola collisions.
+   * Apply physics integration, wind force, jump logic, and platform/gondola/conveyor/obstacle collisions.
    * @param {number} dt
    * @param {{ left: boolean, right: boolean }} input
    * @param {Array<{ id: string, x: number, y: number, w: number, h: number, kind?: string, checkpoint?: boolean }>} platforms
    * @param {{ id: string, left: number, right: number, top: number, bottom: number, dx: number, dy: number } | null} gondolaDeck
    * @param {number} worldWidth
    * @param {number} windForce Horizontal acceleration in px/s^2
-   * @returns {{ landedPlatform: object | null, reachedGoal: boolean }}
+   * @param {{ movingPlatforms?: Array, conveyors?: Array, barriers?: Array }} worldExtras
+   * @returns {{ landedPlatform: object | null, reachedGoal: boolean, newCheckpoint: boolean }}
    */
-  update(dt, input, platforms, gondolaDeck, worldWidth, windForce) {
+  update(dt, input, platforms, gondolaDeck, worldWidth, windForce, worldExtras = {}) {
+    const { movingPlatforms = [], conveyors = [], barriers = [] } = worldExtras;
     this.prevX = this.x;
     this.prevY = this.y;
 
@@ -365,6 +375,21 @@ export class Player {
       this.x += gondolaDeck.dx;
       this.y += gondolaDeck.dy;
       this.prevY = this.y;
+    }
+
+    // Carry player smoothly if standing on a moving mountain lift platform
+    if (this.ridingMovingId) {
+      const mp = movingPlatforms.find((m) => m.id === this.ridingMovingId);
+      if (mp) {
+        this.x += mp.dx;
+        this.y += mp.dy;
+        this.prevY = this.y;
+      }
+    }
+
+    // Apply conveyor belt surface drift when grounded on an active conveyor
+    if (this.grounded && this.activeConveyor) {
+      this.x += this.activeConveyor.dir * this.activeConveyor.speed * dt;
     }
 
     // Horizontal acceleration & mountain crosswind influence
@@ -399,6 +424,8 @@ export class Player {
       this.vy = -635;
       this.grounded = false;
       this.ridingGondola = false;
+      this.ridingMovingId = null;
+      this.activeConveyor = null;
       this.coyoteTimer = 0;
       this.jumpBufferTimer = 0;
       this.squashX = 0.82;
@@ -410,7 +437,7 @@ export class Player {
     const gravity = 1550;
     this.vy = Math.min(880, this.vy + gravity * dt);
 
-    // Advance X then resolve horizontal solid collisions
+    // Advance X then resolve horizontal solid collisions (platforms & barriers)
     this.x += this.vx * dt;
     const halfW = this.width * 0.5;
     if (this.x < halfW + 12) {
@@ -421,7 +448,8 @@ export class Player {
       this.vx = Math.min(0, this.vx);
     }
 
-    for (const p of platforms) {
+    const solids = barriers.length > 0 ? [...platforms, ...barriers] : platforms;
+    for (const p of solids) {
       const pRight = p.x + p.w;
       const pBottom = p.y + p.h;
       const verticalOverlap = this.y > p.y + 8 && this.y - this.height < pBottom - 4;
@@ -436,33 +464,68 @@ export class Player {
       }
     }
 
-    // Advance Y then resolve top-surface landing on platforms and gondola deck
+    // Advance Y then resolve top-surface landing on barriers, platforms, lifts, and gondola deck
     const wasGrounded = this.grounded;
     this.y += this.vy * dt;
     this.grounded = false;
     this.ridingGondola = false;
+    this.ridingMovingId = null;
+    this.activeConveyor = null;
     let landedPlatform = null;
     let reachedGoal = false;
+    let newCheckpoint = false;
 
     if (this.vy >= 0) {
-      for (const p of platforms) {
-        const withinX = this.x + halfW - 4 > p.x && this.x - halfW + 4 < p.x + p.w;
-        const crossedTop = this.prevY <= p.y + 8 && this.y >= p.y;
+      for (const b of barriers) {
+        const withinX = this.x + halfW - 4 > b.x && this.x - halfW + 4 < b.x + b.w;
+        const crossedTop = this.prevY <= b.y + 8 && this.y >= b.y;
         if (withinX && crossedTop) {
-          this.y = p.y;
+          this.y = b.y;
           this.vy = 0;
           this.grounded = true;
-          landedPlatform = p;
-          if (p.checkpoint || p.kind === 'station') {
-            this.respawnPoint = {
-              x: Math.max(p.x + 36, Math.min(p.x + p.w - 36, this.x)),
-              y: p.y
-            };
-          }
-          if (p.kind === 'goal') {
-            reachedGoal = true;
-          }
+          landedPlatform = b;
           break;
+        }
+      }
+
+      if (!this.grounded) {
+        for (const p of platforms) {
+          const withinX = this.x + halfW - 4 > p.x && this.x - halfW + 4 < p.x + p.w;
+          const crossedTop = this.prevY <= p.y + 8 && this.y >= p.y;
+          if (withinX && crossedTop) {
+            this.y = p.y;
+            this.vy = 0;
+            this.grounded = true;
+            landedPlatform = p;
+            if (p.checkpoint || p.kind === 'station') {
+              if (p.checkpoint && this.lastCheckpointId !== p.id) {
+                this.lastCheckpointId = p.id;
+                newCheckpoint = true;
+              }
+              this.respawnPoint = {
+                x: Math.max(p.x + 36, Math.min(p.x + p.w - 36, this.x)),
+                y: p.y
+              };
+            }
+            if (p.kind === 'goal') {
+              reachedGoal = true;
+            }
+            break;
+          }
+        }
+      }
+
+      if (!this.grounded && movingPlatforms.length > 0) {
+        for (const mp of movingPlatforms) {
+          const withinX = this.x + halfW - 4 > mp.left && this.x - halfW + 4 < mp.right;
+          const crossedTop = this.prevY <= mp.top + 10 && this.y >= mp.top;
+          if (withinX && crossedTop) {
+            this.y = mp.top;
+            this.vy = 0;
+            this.grounded = true;
+            this.ridingMovingId = mp.id;
+            break;
+          }
         }
       }
 
@@ -474,6 +537,18 @@ export class Player {
           this.vy = 0;
           this.grounded = true;
           this.ridingGondola = true;
+        }
+      }
+    }
+
+    // Detect if grounded player is standing on an active conveyor belt
+    if (this.grounded && conveyors.length > 0) {
+      for (const c of conveyors) {
+        const overBelt = this.x + halfW - 6 > c.x && this.x - halfW + 6 < c.x + c.w;
+        const atBeltY = this.y >= c.y - 4 && this.y <= c.y + c.h + 4;
+        if (overBelt && atBeltY) {
+          this.activeConveyor = c;
+          break;
         }
       }
     }
@@ -520,7 +595,7 @@ export class Player {
     const targetExt = this.periscopeActive ? 1 : 0;
     this.periscopeExt += (targetExt - this.periscopeExt) * Math.min(1, dt * 8);
 
-    return { landedPlatform, reachedGoal };
+    return { landedPlatform, reachedGoal, newCheckpoint };
   }
 
   #spawnSnowPuff(vx, vy) {
