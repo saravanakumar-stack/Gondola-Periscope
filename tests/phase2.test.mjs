@@ -161,12 +161,12 @@ test('4b. Patrolling sentry collision reduces lives and grants brief invulnerabi
   game.player.grounded = true;
 
   game.update(0.016);
-  assert.equal(game.player.lives, 2);
+  assert.equal(game.player.lives, 4);
   assert.ok(game.player.invulnTimer > 1.0);
 
   // Immediate second frame during invulnerability should not double-damage
   game.update(0.016);
-  assert.equal(game.player.lives, 2);
+  assert.equal(game.player.lives, 4);
 });
 
 test('5. Gondola cable suspension, pendulum sway, and deck riding work together', () => {
@@ -206,15 +206,15 @@ test('6. Falling into chasm respawns at checkpoint and exhausts lives cleanly', 
   game.setLevel(1);
   game.setState('playing');
 
-  assert.equal(game.player.lives, 3);
+  assert.equal(game.player.lives, 5);
 
-  // Simulate falling below chasm three times
-  for (let lifeLoss = 1; lifeLoss <= 3; lifeLoss++) {
+  // Simulate falling below chasm five times
+  for (let lifeLoss = 1; lifeLoss <= 5; lifeLoss++) {
     game.player.y = WORLD_HEIGHT + 120;
     game.update(0.016);
 
-    if (lifeLoss < 3) {
-      assert.equal(game.player.lives, 3 - lifeLoss);
+    if (lifeLoss < 5) {
+      assert.equal(game.player.lives, 5 - lifeLoss);
       assert.equal(game.player.x, game.level.spawn.x);
       assert.equal(game.player.y, game.level.spawn.y);
       assert.equal(game.state, 'playing');

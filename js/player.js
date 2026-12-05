@@ -272,8 +272,8 @@ export class Player {
     this.coyoteTimer = 0;
     this.jumpBufferTimer = 0;
 
-    this.maxLives = 3;
-    this.lives = 3;
+    this.maxLives = 5;
+    this.lives = 5;
     this.invulnTimer = 0;
     this.respawnFlashTimer = 0;
     this.respawnPoint = { x: 140, y: 460 };
@@ -337,7 +337,7 @@ export class Player {
    * Buffer a jump input so slightly early presses still trigger on landing.
    */
   queueJump() {
-    this.jumpBufferTimer = 0.13;
+    this.jumpBufferTimer = 0.18;
   }
 
   /**
@@ -442,16 +442,16 @@ export class Player {
     const maxSpeed = 315;
     this.vx = Math.max(-maxSpeed, Math.min(maxSpeed, this.vx));
 
-    // Coyote time & buffered jump execution
+    // Coyote time & buffered jump execution (forgiving platformer timing)
     if (this.grounded) {
-      this.coyoteTimer = 0.11;
+      this.coyoteTimer = 0.16;
     } else {
       this.coyoteTimer = Math.max(0, this.coyoteTimer - dt);
     }
 
     let jumped = false;
     if (this.jumpBufferTimer > 0 && this.coyoteTimer > 0) {
-      this.vy = -635;
+      this.vy = -660;
       this.grounded = false;
       this.ridingGondola = false;
       this.ridingMovingId = null;
@@ -465,8 +465,8 @@ export class Player {
     }
 
     // Gravity integration
-    const gravity = 1550;
-    this.vy = Math.min(880, this.vy + gravity * dt);
+    const gravity = 1420;
+    this.vy = Math.min(820, this.vy + gravity * dt);
 
     // Advance X then resolve horizontal solid collisions (platforms & barriers)
     this.x += this.vx * dt;
@@ -525,8 +525,8 @@ export class Player {
 
       if (!this.grounded) {
         for (const p of platforms) {
-          const withinX = this.x + halfW - 4 > p.x && this.x - halfW + 4 < p.x + p.w;
-          const crossedTop = this.prevY <= p.y + 8 && this.y >= p.y;
+          const withinX = this.x + halfW + 2 > p.x && this.x - halfW - 2 < p.x + p.w;
+          const crossedTop = this.prevY <= p.y + 14 && this.y >= p.y;
           if (withinX && crossedTop) {
             this.y = p.y;
             this.vy = 0;
@@ -552,8 +552,8 @@ export class Player {
 
       if (!this.grounded && movingPlatforms.length > 0) {
         for (const mp of movingPlatforms) {
-          const withinX = this.x + halfW - 4 > mp.left && this.x - halfW + 4 < mp.right;
-          const crossedTop = this.prevY <= mp.top + 10 && this.y >= mp.top;
+          const withinX = this.x + halfW + 2 > mp.left && this.x - halfW - 2 < mp.right;
+          const crossedTop = this.prevY <= mp.top + 16 && this.y >= mp.top;
           if (withinX && crossedTop) {
             this.y = mp.top;
             this.vy = 0;
@@ -565,8 +565,8 @@ export class Player {
       }
 
       if (!this.grounded && gondolaDeck) {
-        const withinGondola = this.x + halfW - 6 > gondolaDeck.left && this.x - halfW + 6 < gondolaDeck.right;
-        const crossedDeck = this.prevY <= gondolaDeck.top + 12 && this.y >= gondolaDeck.top;
+        const withinGondola = this.x + halfW > gondolaDeck.left && this.x - halfW < gondolaDeck.right;
+        const crossedDeck = this.prevY <= gondolaDeck.top + 18 && this.y >= gondolaDeck.top;
         if (withinGondola && crossedDeck) {
           this.y = gondolaDeck.top;
           this.vy = 0;
@@ -666,7 +666,7 @@ export class Player {
       return false;
     }
 
-    this.invulnTimer = 1.65;
+    this.invulnTimer = 2.2;
     if (respawnToCheckpoint) {
       this.x = this.respawnPoint.x;
       this.y = this.respawnPoint.y;

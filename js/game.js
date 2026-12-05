@@ -678,8 +678,8 @@ export class Game {
         x: pos ? pos.x : 0,
         y: pos ? pos.y : 0,
         dir: pos ? pos.dir : 1,
-        halfW: 12,
-        halfH: 12,
+        halfW: 10,
+        halfH: 10,
         patrolTime: 0,
         mode: 'patrol', // 'patrol' | 'warning' | 'attack'
         stateTimer: 0,
@@ -741,9 +741,9 @@ export class Game {
     for (const obs of this.level.obstacles || []) {
       if (obs.kind !== 'spikes') continue;
       const hit =
-        pBox.right > obs.x + 4 &&
-        pBox.left < obs.x + obs.w - 4 &&
-        pBox.bottom > obs.y + 4 &&
+        pBox.right > obs.x + 7 &&
+        pBox.left < obs.x + obs.w - 7 &&
+        pBox.bottom > obs.y + 7 &&
         pBox.top < obs.y + obs.h;
       if (hit) {
         this.#triggerHitVisuals();

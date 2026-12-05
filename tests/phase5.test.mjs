@@ -149,7 +149,7 @@ test('4. Progressive sentry AI warns before attacking and respects Safe Corridor
 
   game.update(0.016);
   assert.equal(sentry.mode, 'warning', 'Sentry should enter warning state before attacking');
-  assert.equal(game.player.lives, 3, 'Warning phase should give player reaction time before damage');
+  assert.equal(game.player.lives, 5, 'Warning phase should give player reaction time before damage');
 
   // Activating Safe Corridor during warning cancels attack and protects player
   game.player.x = game.prismStates[0].x;
@@ -160,7 +160,25 @@ test('4. Progressive sentry AI warns before attacking and respects Safe Corridor
   game.update(0.016);
   assert.equal(game.player.inSafeCorridor, true);
   assert.equal(sentry.mode, 'patrol', 'Safe Corridor should cancel sentry alert and shield player');
-  assert.equal(game.player.lives, 3);
+  assert.equal(game.player.lives, 5);
 
   game.sound.stopMusic();
+});
+
+test('5. Difficulty reductions are applied across all 3 levels (5 lives, checkpoints, slower hazards/wind)', () => {
+  const game = new Game(createMockCanvas());
+  assert.equal(game.player.maxLives, 5);
+  assert.equal(game.player.lives, 5);
+
+  for (const lvl of LEVELS) {
+    const checkpoints = lvl.platforms.filter((p) => p.checkpoint);
+    assert.ok(checkpoints.length >= 2, `Level ${lvl.id} should have at least 2 checkpoints`);
+    assert.ok(lvl.windForceMax <= 55, `Level ${lvl.id} wind should be reduced`);
+    for (const s of lvl.sentries) {
+      assert.ok(s.speed <= 0.8, `Level ${lvl.id} sentry speed should be reduced`);
+    }
+    for (const mp of lvl.movingPlatforms) {
+      assert.ok(mp.speed <= 0.7, `Level ${lvl.id} moving platform speed should be reduced`);
+    }
+  }
 });

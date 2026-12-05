@@ -17,7 +17,7 @@ export const LEVELS = [
     subtitle: 'Warm sunrise over peaceful blue-white alpine peaks',
     difficulty: 'Beginner',
     themeType: 'sunrise',
-    sentryConfig: { detectRange: 105, warningDuration: 0.7, attackDuration: 0.35, attackRadius: 44 },
+    sentryConfig: { detectRange: 85, warningDuration: 1.1, attackDuration: 0.3, attackRadius: 36 },
     worldWidth: 2450,
     skyPalette: ['#173156', '#3f6e9c', '#d48d75', '#ffd89e'],
     sunColor: '#ffe7b3',
@@ -36,10 +36,10 @@ export const LEVELS = [
     glowColor: '#5ce8ff',
     sentryColor: '#ff7e67',
     moonColor: '#fff2cc',
-    cableSwayAmp: 6,
-    cableSwaySpeed: 1.35,
-    crosswindStrength: 0.75,
-    windForceMax: 42,
+    cableSwayAmp: 4,
+    cableSwaySpeed: 1.15,
+    crosswindStrength: 0.375,
+    windForceMax: 21,
     snowDensity: 56,
     prismSpeed: 0.9,
     hasStormClouds: false,
@@ -49,8 +49,8 @@ export const LEVELS = [
       xStart: 1150,
       xEnd: 1650,
       yAnchor: 270,
-      travelSpeed: 115,
-      pauseDuration: 0.9
+      travelSpeed: 95,
+      pauseDuration: 1.3
     },
     bgCableway: { yStart: 205, yEnd: 175, speed: 48 },
     tutorialHints: [
@@ -60,17 +60,17 @@ export const LEVELS = [
       { xMin: 1220, xMax: 2450, text: 'Tutorial: Ride the aerial Gondola, clear the ice spikes, and enter the Exit Gate.' }
     ],
     platforms: [
-      { id: 's1-start', x: 60, y: 520, w: 380, h: 26, kind: 'station' },
-      { id: 's1-step', x: 500, y: 470, w: 260, h: 22, kind: 'ledge' },
+      { id: 's1-start', x: 60, y: 520, w: 400, h: 26, kind: 'station' },
+      { id: 's1-step', x: 500, y: 475, w: 275, h: 22, kind: 'checkpoint', checkpoint: true },
       { id: 's1-mid', x: 820, y: 430, w: 360, h: 24, kind: 'checkpoint', checkpoint: true },
-      { id: 's1-far', x: 1580, y: 440, w: 340, h: 24, kind: 'ledge' },
+      { id: 's1-far', x: 1580, y: 440, w: 365, h: 24, kind: 'ledge' },
       { id: 's1-goal', x: 1990, y: 390, w: 360, h: 26, kind: 'goal' }
     ],
     movingPlatforms: [],
     conveyors: [],
     obstacles: [
       { id: 'o1-crate', x: 295, y: 484, w: 36, h: 36, kind: 'barrier' },
-      { id: 'o1-spikes', x: 1740, y: 422, w: 42, h: 18, kind: 'spikes' }
+      { id: 'o1-spikes', x: 1747, y: 424, w: 28, h: 16, kind: 'spikes' }
     ],
     prisms: [
       {
@@ -82,11 +82,11 @@ export const LEVELS = [
         alignedIndex: 0,
         requiredForGate: true,
         linkedConveyors: [],
-        corridor: { x: 875, y: 345, w: 295, h: 85 }
+        corridor: { x: 865, y: 338, w: 315, h: 92 }
       }
     ],
     sentries: [
-      { platformId: 's1-mid', speed: 0.85, phase: 0.4 }
+      { platformId: 's1-mid', speed: 0.51, phase: 0.4 }
     ],
     pickups: [
       { id: 'pk1-1', x: 313, y: 452 },
@@ -113,7 +113,7 @@ export const LEVELS = [
     subtitle: 'Dark storm clouds, dramatic lighting, and high-gale snowfall',
     difficulty: 'Intermediate',
     themeType: 'storm',
-    sentryConfig: { detectRange: 135, warningDuration: 0.52, attackDuration: 0.38, attackRadius: 52 },
+    sentryConfig: { detectRange: 105, warningDuration: 0.85, attackDuration: 0.34, attackRadius: 42 },
     worldWidth: 2800,
     skyPalette: ['#070e19', '#122133', '#273c52', '#445e75'],
     sunColor: '#a6c7e2',
@@ -132,10 +132,10 @@ export const LEVELS = [
     glowColor: '#8cf7ff',
     sentryColor: '#ff9654',
     moonColor: '#cce2f2',
-    cableSwayAmp: 12,
-    cableSwaySpeed: 2.0,
-    crosswindStrength: 1.8,
-    windForceMax: 85,
+    cableSwayAmp: 7.5,
+    cableSwaySpeed: 1.6,
+    crosswindStrength: 0.9,
+    windForceMax: 42,
     snowDensity: 92,
     prismSpeed: 1.35,
     hasStormClouds: true,
@@ -145,30 +145,30 @@ export const LEVELS = [
       xStart: 640,
       xEnd: 1210,
       yAnchor: 280,
-      travelSpeed: 135,
-      pauseDuration: 0.75
+      travelSpeed: 110,
+      pauseDuration: 1.15
     },
     bgCableway: { yStart: 195, yEnd: 230, speed: 64 },
     tutorialHints: [
       { xMin: 1120, xMax: 1550, text: 'Storm Tip: Every 3rd Prism activation reverses adjacent Conveyor belts!' }
     ],
     platforms: [
-      { id: 's2-start', x: 60, y: 520, w: 300, h: 26, kind: 'station' },
-      { id: 's2-crag', x: 420, y: 465, w: 250, h: 22, kind: 'ledge' },
+      { id: 's2-start', x: 60, y: 520, w: 315, h: 26, kind: 'station' },
+      { id: 's2-crag', x: 415, y: 475, w: 265, h: 22, kind: 'checkpoint', checkpoint: true },
       { id: 's2-mid', x: 1140, y: 445, w: 390, h: 24, kind: 'checkpoint', checkpoint: true },
-      { id: 's2-upper', x: 1900, y: 410, w: 380, h: 24, kind: 'ledge' },
+      { id: 's2-upper', x: 1900, y: 410, w: 405, h: 24, kind: 'checkpoint', checkpoint: true },
       { id: 's2-goal', x: 2350, y: 365, w: 360, h: 26, kind: 'goal' }
     ],
     movingPlatforms: [
-      { id: 'm2-lift', xStart: 1595, xEnd: 1755, yStart: 425, yEnd: 380, w: 125, h: 18, speed: 0.9, phase: 0 }
+      { id: 'm2-lift', xStart: 1575, xEnd: 1755, yStart: 425, yEnd: 385, w: 145, h: 18, speed: 0.585, phase: 0 }
     ],
     conveyors: [
-      { id: 'c2-west', x: 1255, y: 437, w: 240, h: 10, dir: -1, speed: 125 },
-      { id: 'c2-east', x: 2020, y: 402, w: 220, h: 10, dir: -1, speed: 135 }
+      { id: 'c2-west', x: 1255, y: 437, w: 240, h: 10, dir: -1, speed: 85 },
+      { id: 'c2-east', x: 2020, y: 402, w: 220, h: 10, dir: -1, speed: 90 }
     ],
     obstacles: [
-      { id: 'o2-bar1', x: 545, y: 431, w: 32, h: 34, kind: 'barrier' },
-      { id: 'o2-sp1', x: 2440, y: 347, w: 38, h: 18, kind: 'spikes' }
+      { id: 'o2-bar1', x: 545, y: 441, w: 32, h: 34, kind: 'barrier' },
+      { id: 'o2-sp1', x: 2446, y: 349, w: 26, h: 16, kind: 'spikes' }
     ],
     prisms: [
       {
@@ -180,7 +180,7 @@ export const LEVELS = [
         alignedIndex: 0,
         requiredForGate: true,
         linkedConveyors: ['c2-west'],
-        corridor: { x: 1205, y: 355, w: 305, h: 90 }
+        corridor: { x: 1195, y: 348, w: 325, h: 97 }
       },
       {
         id: 'p2-b',
@@ -191,12 +191,12 @@ export const LEVELS = [
         alignedIndex: 0,
         requiredForGate: true,
         linkedConveyors: ['c2-east'],
-        corridor: { x: 1965, y: 320, w: 295, h: 90 }
+        corridor: { x: 1955, y: 313, w: 315, h: 97 }
       }
     ],
     sentries: [
-      { platformId: 's2-mid', speed: 1.05, phase: 0.3 },
-      { platformId: 's2-upper', speed: 1.15, phase: 1.6 }
+      { platformId: 's2-mid', speed: 0.63, phase: 0.3 },
+      { platformId: 's2-upper', speed: 0.69, phase: 1.6 }
     ],
     pickups: [
       { id: 'pk2-1', x: 475, y: 426 },
@@ -223,7 +223,7 @@ export const LEVELS = [
     subtitle: 'Frozen cliffs, icy blue lighting, and glowing arctic aurora',
     difficulty: 'Expert',
     themeType: 'aurora',
-    sentryConfig: { detectRange: 165, warningDuration: 0.38, attackDuration: 0.4, attackRadius: 58 },
+    sentryConfig: { detectRange: 130, warningDuration: 0.65, attackDuration: 0.36, attackRadius: 48 },
     worldWidth: 3150,
     skyPalette: ['#030816', '#0a1f3d', '#153b63', '#245d82'],
     sunColor: '#d9f4ff',
@@ -242,10 +242,10 @@ export const LEVELS = [
     glowColor: '#72f0ff',
     sentryColor: '#ff5d73',
     moonColor: '#e8f7ff',
-    cableSwayAmp: 14.5,
-    cableSwaySpeed: 2.35,
-    crosswindStrength: 2.35,
-    windForceMax: 105,
+    cableSwayAmp: 9,
+    cableSwaySpeed: 1.85,
+    crosswindStrength: 1.175,
+    windForceMax: 52,
     snowDensity: 104,
     prismSpeed: 1.65,
     hasStormClouds: false,
@@ -255,41 +255,41 @@ export const LEVELS = [
       xStart: 955,
       xEnd: 1615,
       yAnchor: 255,
-      travelSpeed: 150,
-      pauseDuration: 0.65
+      travelSpeed: 120,
+      pauseDuration: 1.05
     },
     bgCableway: { yStart: 180, yEnd: 150, speed: 58 },
     tutorialHints: [],
     platforms: [
-      { id: 's3-start', x: 60, y: 535, w: 280, h: 26, kind: 'station' },
-      { id: 's3-ice-a', x: 410, y: 470, w: 195, h: 22, kind: 'ledge' },
-      { id: 's3-ice-b', x: 675, y: 410, w: 310, h: 22, kind: 'ledge' },
-      { id: 's3-mid', x: 1540, y: 425, w: 400, h: 24, kind: 'checkpoint', checkpoint: true },
-      { id: 's3-ridge', x: 2285, y: 340, w: 380, h: 24, kind: 'ledge' },
-      { id: 's3-goal', x: 2740, y: 280, w: 350, h: 26, kind: 'goal' }
+      { id: 's3-start', x: 60, y: 535, w: 300, h: 26, kind: 'station' },
+      { id: 's3-ice-a', x: 405, y: 480, w: 220, h: 22, kind: 'ledge' },
+      { id: 's3-ice-b', x: 675, y: 425, w: 315, h: 22, kind: 'checkpoint', checkpoint: true },
+      { id: 's3-mid', x: 1540, y: 425, w: 410, h: 24, kind: 'checkpoint', checkpoint: true },
+      { id: 's3-ridge', x: 2285, y: 340, w: 405, h: 24, kind: 'checkpoint', checkpoint: true },
+      { id: 's3-goal', x: 2740, y: 290, w: 350, h: 26, kind: 'goal' }
     ],
     movingPlatforms: [
-      { id: 'm3-a', xStart: 2005, xEnd: 2135, yStart: 405, yEnd: 345, w: 120, h: 18, speed: 1.05, phase: 0 }
+      { id: 'm3-a', xStart: 1990, xEnd: 2135, yStart: 405, yEnd: 355, w: 140, h: 18, speed: 0.68, phase: 0 }
     ],
     conveyors: [
-      { id: 'c3-mid', x: 1665, y: 417, w: 240, h: 10, dir: -1, speed: 145 },
-      { id: 'c3-summit', x: 2405, y: 332, w: 220, h: 10, dir: -1, speed: 150 }
+      { id: 'c3-mid', x: 1665, y: 417, w: 240, h: 10, dir: -1, speed: 95 },
+      { id: 'c3-summit', x: 2405, y: 332, w: 220, h: 10, dir: -1, speed: 100 }
     ],
     obstacles: [
-      { id: 'o3-sp1', x: 488, y: 452, w: 36, h: 18, kind: 'spikes' },
-      { id: 'o3-bar1', x: 2795, y: 244, w: 34, h: 36, kind: 'barrier' }
+      { id: 'o3-sp1', x: 494, y: 464, w: 24, h: 16, kind: 'spikes' },
+      { id: 'o3-bar1', x: 2795, y: 254, w: 34, h: 36, kind: 'barrier' }
     ],
     prisms: [
       {
         id: 'p3-a',
         x: 720,
-        y: 374,
+        y: 389,
         phase: 0.4,
         initialAngleIndex: 3,
         alignedIndex: 0,
         requiredForGate: true,
         linkedConveyors: [],
-        corridor: { x: 735, y: 325, w: 235, h: 85 }
+        corridor: { x: 725, y: 332, w: 255, h: 93 }
       },
       {
         id: 'p3-b',
@@ -300,7 +300,7 @@ export const LEVELS = [
         alignedIndex: 0,
         requiredForGate: true,
         linkedConveyors: ['c3-mid'],
-        corridor: { x: 1610, y: 335, w: 310, h: 90 }
+        corridor: { x: 1600, y: 328, w: 330, h: 97 }
       },
       {
         id: 'p3-c',
@@ -311,13 +311,13 @@ export const LEVELS = [
         alignedIndex: 0,
         requiredForGate: true,
         linkedConveyors: ['c3-summit'],
-        corridor: { x: 2350, y: 250, w: 295, h: 90 }
+        corridor: { x: 2340, y: 243, w: 315, h: 97 }
       }
     ],
     sentries: [
-      { platformId: 's3-ice-b', speed: 1.2, phase: 0.2 },
-      { platformId: 's3-mid', speed: 1.3, phase: 1.4 },
-      { platformId: 's3-ridge', speed: 1.25, phase: 2.4 }
+      { platformId: 's3-ice-b', speed: 0.72, phase: 0.2 },
+      { platformId: 's3-mid', speed: 0.78, phase: 1.4 },
+      { platformId: 's3-ridge', speed: 0.75, phase: 2.4 }
     ],
     pickups: [
       { id: 'pk3-1', x: 506, y: 412 },
@@ -328,7 +328,7 @@ export const LEVELS = [
       { id: 'pk3-6', x: 2515, y: 296 },
       { id: 'pk3-7', x: 2812, y: 208 }
     ],
-    exitGate: { x: 2965, y: 196, w: 60, h: 84 },
+    exitGate: { x: 2965, y: 206, w: 60, h: 84 },
     decorations: [
       { type: 'crystal', x: 295, y: 535, scale: 1.0 },
       { type: 'crystal', x: 438, y: 470, scale: 0.85 },

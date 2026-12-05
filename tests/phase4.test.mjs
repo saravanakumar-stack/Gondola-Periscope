@@ -73,7 +73,7 @@ test('1. Prism rotation reveals/hides safe corridor and shields from sentry coll
   game.update(0.016);
 
   assert.equal(game.player.inSafeCorridor, true);
-  assert.equal(game.player.lives, 3, 'Active Safe Corridor must shield player from sentry damage');
+  assert.equal(game.player.lives, 5, 'Active Safe Corridor must shield player from sentry damage');
 
   // Rotate Prism 1 away from aligned angle -> Safe Corridor hides
   game.player.x = prism.x;
@@ -157,7 +157,7 @@ test('3. Static barriers block horizontally, spikes damage player, and moving li
   game.player.y = 440;
   game.player.prevY = 440;
   game.update(0.016);
-  assert.equal(game.player.lives, 2);
+  assert.equal(game.player.lives, 4);
 
   // Test moving platform carry on Level 2
   game.setLevel(2);
