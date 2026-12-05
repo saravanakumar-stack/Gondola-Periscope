@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Gondola Periscope</title>
+  <link rel="icon" type="image/svg+xml" href="assets/images/periscope-emblem.svg" />
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <main id="game-shell" class="game-shell" aria-label="Gondola Periscope Game Viewport">
+    <!-- Primary 2D HTML5 Canvas -->
+    <canvas id="game-canvas" aria-label="Gondola Periscope Canvas"></canvas>
+
+    <!-- Loading Screen Overlay -->
+    <section id="loading-screen" class="overlay overlay--loading is-active" aria-live="polite">
+      <div class="loading-card">
+        <div class="emblem-ring" aria-hidden="true">
+          <img
+            src="assets/images/periscope-emblem.svg"
+            alt=""
+            class="emblem-icon"
+            width="76"
+            height="76"
+          />
+        </div>
+        <p class="eyebrow">CALIBRATING OPTICS</p>
+        <h1 class="brand-title">Gondola Periscope</h1>
+        <div class="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="loading-progressbar">
+          <div id="loading-bar-fill" class="progress-fill"></div>
+        </div>
+        <div class="loading-meta">
+          <span id="loading-status" class="loading-status">Initializing canal engine...</span>
+          <span id="loading-percent" class="loading-percent">0%</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Main Menu Overlay -->
+    <section id="main-menu" class="overlay overlay--menu" aria-hidden="true">
+      <div class="menu-panel">
+        <div class="menu-badge">
+          <img src="assets/images/periscope-emblem.svg" alt="" width="36" height="36" />
+          <span>2D CANAL EXPEDITION</span>
+        </div>
+
+        <h1 class="menu-title">Gondola Periscope</h1>
+        <p class="menu-subtitle">
+          Glide through lantern-lit Venetian waters and peer beneath the surface.
+        </p>
+
+        <div class="level-selector" role="group" aria-label="Select Starting Level">
+          <button type="button" class="level-pill is-selected" data-level="1">
+            <span class="level-pill__num">01</span>
+            <span class="level-pill__name">Twilight Canal</span>
+          </button>
+          <button type="button" class="level-pill" data-level="2">
+            <span class="level-pill__num">02</span>
+            <span class="level-pill__name">Sunken Colonnade</span>
+          </button>
+          <button type="button" class="level-pill" data-level="3">
+            <span class="level-pill__num">03</span>
+            <span class="level-pill__name">Midnight Lagoon</span>
+          </button>
+        </div>
+
+        <div class="menu-actions">
+          <button id="play-button" type="button" class="btn-play">
+            <span class="btn-play__glow" aria-hidden="true"></span>
+            <span class="btn-play__label">Play</span>
+            <svg class="btn-play__icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M8 5.5v13l11-6.5-11-6.5z" fill="currentColor" />
+            </svg>
+          </button>
+        </div>
+
+        <p class="menu-hint">
+          Controls ready: Arrow Keys / WASD to steer &bull; Space to raise or dip periscope
+        </p>
+      </div>
+    </section>
+
+    <!-- Active Stage HUD Overlay -->
+    <header id="hud-overlay" class="hud-overlay" aria-hidden="true">
+      <div class="hud-chip">
+        <span class="hud-chip__dot" aria-hidden="true"></span>
+        <span id="hud-level-label">Level 1 &mdash; Twilight Canal</span>
+      </div>
+      <div class="hud-controls">
+        <button id="hud-next-level" type="button" class="hud-btn" title="Preview next prepared level">
+          Switch Level
+        </button>
+        <button id="menu-button" type="button" class="hud-btn hud-btn--ghost">
+          Menu
+        </button>
+      </div>
+    </header>
+  </main>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
